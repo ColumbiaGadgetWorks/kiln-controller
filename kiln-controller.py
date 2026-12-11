@@ -44,6 +44,9 @@ sys.path.insert(0, script_dir + "/lib/")
 profile_path = config.kiln_profiles_directory
 
 from temp import f_to_c, c_to_f, to_c, to_display, display_scale, profile_to_c, profile_units
+import cgw_layer  # fork layer: see FORK.md
+
+cgw_layer.refuse_unmigrated()
 
 # refuse to start on a temp_scale that is neither c nor f: every setting in
 # config.py is read in that scale, so a wrong guess loosens the safety limits.
@@ -2959,6 +2962,7 @@ def main():
         "controller_restarted", context={"simulate": bool(config.simulate), "port": port}
     )
     check_config_limits()
+    cgw_layer.install(app, oven, ovenWatcher, alert_manager, scheduler)  # fork layer
 
     # run the scheduled runs background loop. this is a gevent greenlet
     # that yields to the hub, so it must NOT use blocking time.sleep.
