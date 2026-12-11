@@ -1,0 +1,6 @@
+# fork layer (FORK.md): files the Pi runs must keep LF line endings even
+# when checked out on Windows
+*.sh text eol=lf
+start-on-boot text eol=lf
+lib/init/** text eol=lf
+tools/*.py text eol=lf
