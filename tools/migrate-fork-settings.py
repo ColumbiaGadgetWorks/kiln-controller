@@ -516,7 +516,34 @@ def slug(name):
     return s or "profile"
 
 
-def migrate_profiles(old_dir, new_dir, scale, apply, notes):
+def committed_file(repo, path):
+    """the bytes of path as committed in repo's HEAD, or None"""
+    try:
+        return subprocess.run(
+            ["git", "-C", repo, "show", "HEAD:%s" % path],
+            capture_output=True,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def same_schedule(a, b):
+    try:
+        return (
+            a.get("data") == b.get("data")
+            and str(a.get("temp_units") or "f").lower() == str(b.get("temp_units") or "f").lower()
+        )
+    except AttributeError:
+        return False
+
+
+def migrate_profiles(old_dir, new_dir, scale, apply, notes, repo=None):
+    """copies the old install's profiles. profiles the old fork shipped and
+    nobody changed are left to this version's set; a changed profile whose
+    name this version also ships gets a new name, so git never sees a local
+    change to a tracked file (the web updater refuses those)"""
+    repo = repo or os.path.dirname(os.path.dirname(new_dir))
     src = os.path.join(old_dir, "storage", "profiles")
     try:
         names = sorted(n for n in os.listdir(src) if n.endswith(".json"))
@@ -524,9 +551,13 @@ def migrate_profiles(old_dir, new_dir, scale, apply, notes):
         return
     taken = set()
     for filename in names:
+        rel = "storage/profiles/" + filename
         try:
-            with open(os.path.join(src, filename)) as f:
-                p = json.load(f)
+            with open(os.path.join(src, filename), "rb") as f:
+                raw = f.read()
+            if raw == committed_file(old_dir, rel):
+                continue  # shipped with the old fork, unchanged
+            p = json.loads(raw.decode("utf-8"))
         except (OSError, ValueError) as e:
             notes.append("WARNING profile %s skipped: %s" % (filename, e))
             continue
@@ -535,8 +566,18 @@ def migrate_profiles(old_dir, new_dir, scale, apply, notes):
             continue
         name = str(p.get("name") or filename[:-5])
         new_name = name if PROFILE_NAME_RE.match(name) else slug(name)
+        shipped = committed_file(repo, "storage/profiles/%s.json" % new_name)
+        if shipped is not None:
+            try:
+                if same_schedule(p, json.loads(shipped.decode("utf-8"))):
+                    continue  # this version ships the same schedule
+            except ValueError:
+                pass
+            new_name += "-mine"
         base, n = new_name, 2
-        while new_name.lower() in taken:
+        while new_name.lower() in taken or (
+            committed_file(repo, "storage/profiles/%s.json" % new_name) is not None
+        ):
             new_name = "%s-%d" % (base, n)
             n += 1
         taken.add(new_name.lower())
@@ -549,7 +590,12 @@ def migrate_profiles(old_dir, new_dir, scale, apply, notes):
         if p.get("notes") and not p.get("description"):
             out["description"] = p["notes"]
         if new_name != name:
-            notes.append("profile %r renamed to %r (upstream name rules)" % (name, new_name))
+            why = (
+                "this version ships a different %r" % name
+                if shipped is not None
+                else "upstream name rules"
+            )
+            notes.append("profile %r renamed to %r (%s)" % (name, new_name, why))
         if not apply:
             continue
         os.makedirs(new_dir, exist_ok=True)
@@ -559,7 +605,11 @@ def migrate_profiles(old_dir, new_dir, scale, apply, notes):
             json.dump(out, f)
         os.replace(tmp, dest)
         old_here = os.path.join(new_dir, filename)
-        if filename != new_name + ".json" and os.path.exists(old_here):
+        if (
+            filename != new_name + ".json"
+            and os.path.exists(old_here)
+            and committed_file(repo, "storage/profiles/" + filename) is None
+        ):
             os.remove(old_here)  # a copy stays in the --from backup
 
 
@@ -600,7 +650,7 @@ def migrate(old_dir, repo=REPO, apply=True, force=False, out=print):
         out("note: %s" % note)
 
     profiles_dir = os.path.join(repo, "storage", "profiles")
-    migrate_profiles(old_dir, profiles_dir, values["temp_scale"], apply, notes)
+    migrate_profiles(old_dir, profiles_dir, values["temp_scale"], apply, notes, repo=repo)
     for note in notes:
         if note.startswith("profile"):
             out("note: %s" % note)

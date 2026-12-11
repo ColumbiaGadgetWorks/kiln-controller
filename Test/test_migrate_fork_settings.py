@@ -313,3 +313,49 @@ def test_does_not_print_values_of_secrets(tool):
     values = tool.fork_defaults(types.SimpleNamespace(temp_scale="f"))
     out, alerts, notes = tool.plan(dict(values, sensor_board="max31855", pushover_token="tok"))
     assert "tok" not in json.dumps([out, alerts, notes])
+
+
+def _git(repo, *args):
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"] + list(args),
+        check=True,
+        capture_output=True,
+    )
+
+
+def test_bundled_profiles_stay_upstreams(tool, old, new):
+    """profiles the old fork shipped: unchanged ones are left to this
+    version's copies, edited ones get a new name; tracked files are never
+    changed, so the web updater sees no local changes"""
+    shipped_old = {"name": "test-fast", "temp_units": "f", "data": [[0, 70], [60, 200]]}
+    glaze_old = {"name": "cone-6-long-glaze", "temp_units": "f", "data": [[0, 70], [60, 2232]]}
+    profiles = old / "storage" / "profiles"
+    (profiles / "test-fast.json").write_text(json.dumps(shipped_old))
+    (profiles / "cone-6-long-glaze.json").write_text(json.dumps(glaze_old))
+    _git(old, "init", "-q")
+    _git(old, "add", "storage/profiles/test-fast.json", "storage/profiles/cone-6-long-glaze.json")
+    _git(old, "commit", "-q", "-m", "old fork")
+    # the kiln's owner edited the glaze schedule
+    (profiles / "cone-6-long-glaze.json").write_text(
+        json.dumps(dict(glaze_old, data=[[0, 70], [90, 2232]]))
+    )
+
+    upstream_fast = json.dumps({"name": "test-fast", "temp_units": "f", "data": [[0, 65]]})
+    upstream_glaze = json.dumps(dict(glaze_old, description="upstream"))
+    (new / "storage" / "profiles" / "test-fast.json").write_text(upstream_fast)
+    (new / "storage" / "profiles" / "cone-6-long-glaze.json").write_text(upstream_glaze)
+    _git(new, "init", "-q")
+    _git(new, "add", "config.py", "storage/profiles")
+    _git(new, "commit", "-q", "-m", "upstream")
+
+    run(tool, old, new)
+    assert (new / "storage" / "profiles" / "test-fast.json").read_text() == upstream_fast
+    assert (new / "storage" / "profiles" / "cone-6-long-glaze.json").read_text() == upstream_glaze
+    mine = json.loads((new / "storage" / "profiles" / "cone-6-long-glaze-mine.json").read_text())
+    assert mine["data"] == [[0, 70], [90, 2232]] and mine["name"] == "cone-6-long-glaze-mine"
+    status = subprocess.run(
+        ["git", "-C", str(new), "status", "--porcelain", "storage/profiles"],
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert " M " not in status and "D " not in status
