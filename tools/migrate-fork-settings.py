@@ -555,8 +555,8 @@ def migrate_profiles(old_dir, new_dir, scale, apply, notes, repo=None):
         try:
             with open(os.path.join(src, filename), "rb") as f:
                 raw = f.read()
-            if raw == committed_file(old_dir, rel):
-                continue  # shipped with the old fork, unchanged
+            if raw == committed_file(old_dir, rel) and committed_file(repo, rel) is not None:
+                continue  # an unchanged sample this version also ships
             p = json.loads(raw.decode("utf-8"))
         except (OSError, ValueError) as e:
             notes.append("WARNING profile %s skipped: %s" % (filename, e))

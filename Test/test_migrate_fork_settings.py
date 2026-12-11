@@ -328,12 +328,14 @@ def test_bundled_profiles_stay_upstreams(tool, old, new):
     version's copies, edited ones get a new name; tracked files are never
     changed, so the web updater sees no local changes"""
     shipped_old = {"name": "test-fast", "temp_units": "f", "data": [[0, 70], [60, 200]]}
+    dropped = {"name": "cone-05-fast-bisque", "temp_units": "f", "data": [[0, 70], [60, 1888]]}
     glaze_old = {"name": "cone-6-long-glaze", "temp_units": "f", "data": [[0, 70], [60, 2232]]}
     profiles = old / "storage" / "profiles"
     (profiles / "test-fast.json").write_text(json.dumps(shipped_old))
+    (profiles / "cone-05-fast-bisque.json").write_text(json.dumps(dropped))
     (profiles / "cone-6-long-glaze.json").write_text(json.dumps(glaze_old))
     _git(old, "init", "-q")
-    _git(old, "add", "storage/profiles/test-fast.json", "storage/profiles/cone-6-long-glaze.json")
+    _git(old, "add", "storage/profiles")
     _git(old, "commit", "-q", "-m", "old fork")
     # the kiln's owner edited the glaze schedule
     (profiles / "cone-6-long-glaze.json").write_text(
@@ -353,6 +355,9 @@ def test_bundled_profiles_stay_upstreams(tool, old, new):
     assert (new / "storage" / "profiles" / "cone-6-long-glaze.json").read_text() == upstream_glaze
     mine = json.loads((new / "storage" / "profiles" / "cone-6-long-glaze-mine.json").read_text())
     assert mine["data"] == [[0, 70], [90, 2232]] and mine["name"] == "cone-6-long-glaze-mine"
+    # a sample this version no longer ships is kept
+    kept = json.loads((new / "storage" / "profiles" / "cone-05-fast-bisque.json").read_text())
+    assert kept["data"] == dropped["data"]
     status = subprocess.run(
         ["git", "-C", str(new), "status", "--porcelain", "storage/profiles"],
         capture_output=True,
