@@ -1,17 +1,17 @@
-'''Minimal systemd notify protocol (no dependency).
+"""Minimal systemd notify protocol (no dependency). Fork layer, see FORK.md.
 
-The service file uses Type=notify and WatchdogSec. The oven loop calls
-watchdog() every cycle; if the loop ever hangs, systemd restarts the
-service and the firing resumes (see Oven.automatic_restart). Does nothing
-when not started by systemd.
-'''
+The service runs with Type=notify and WatchdogSec. The oven loop reports
+every cycle (cgw_safety.heartbeat); if the loop hangs, systemd restarts the
+service and the firing resumes. Does nothing when not started by systemd.
+"""
+
 import os
 import socket
 
 
 def _send(msg):
     addr = os.environ.get("NOTIFY_SOCKET")
-    if not addr:
+    if not addr or not hasattr(socket, "AF_UNIX"):
         return False
     if addr.startswith("@"):
         addr = "\0" + addr[1:]

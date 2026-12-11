@@ -1,6 +1,6 @@
-# shell scripts must keep Unix line endings or the Pi cannot run them
+# fork layer (FORK.md): files the Pi runs must keep LF line endings even
+# when checked out on Windows
 *.sh text eol=lf
-provision/vendor-data text eol=lf
-provision/kiln-install.conf text eol=lf
 start-on-boot text eol=lf
-ziplogs text eol=lf
+lib/init/** text eol=lf
+tools/*.py text eol=lf

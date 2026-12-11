@@ -3,34 +3,11 @@ Kiln Controller
 
 Turns a Raspberry Pi into an inexpensive, web-enabled kiln controller.
 
-> This is a modernized fork of [jbruce12000/kiln-controller](https://github.com/jbruce12000/kiln-controller):
-> settings and PID autotune in the web UI, zero-touch install,
-> phone-friendly UI and many fixes. See **[CHANGES.md](CHANGES.md)** for everything
-> that changed and **[docs/install.md](docs/install.md)** to install.
-
 ## Features
 
-  * supports [many boards](https://github.com/jbruce12000/kiln-controller/blob/main/docs/supported-boards.md) into addition to raspberry pi
-  * supports MAX31855, MAX31856, MAX6675, MCP9600 thermocouple boards and MAX31865 RTDs
+  * supports [many boards](docs/supported-boards.md) into addition to raspberry pi
+  * supports Adafruit MAX31856 and MAX31855 thermocouple boards
   * support for K, J, N, R, S, T, E, or B type thermocouples
-  * settings, sensor selection, pins and diagnostics editable in the web UI
-  * one-click PID **autotune** from the web UI
-  * switch between &deg;C and &deg;F with one click
-  * cost estimates that learn from your kiln's previous firings
-  * schedule library with created/modified dates, notes, copy, rename and delete
-  * schedule editor with ramp rates, holds, minutes/hours/h:mm and a quick "ramp to, hold" builder
-  * delayed start ("start in 6 hours" / "start at 5:00 am") from the web UI
-  * optional password, protection against other web pages controlling your kiln
-  * wiring example for Pi Zero W + MAX6675 + SSRs: [docs/wiring-pi-zero-max6675.md](docs/wiring-pi-zero-max6675.md)
-  * optional current sensor (CT clamp): pre-fire power check, stuck SSR / no current alerts, live element current and measured energy ([docs/current-sensor.md](docs/current-sensor.md))
-  * optional public read-only status page to share through a reverse proxy, separate from the controls ([docs/public-status.md](docs/public-status.md))
-  * safety features: emergency shutoff, stuck relay, no heat, thermocouple dropout, behind schedule, watchdogs, safety contactor - alert first, stop if not fixed ([docs/safety.md](docs/safety.md))
-  * setup wizard on first launch with a picture of the Pi's GPIO pins
-  * software updates from the web UI, from any repository and branch, with roll back
-  * phone alerts via ntfy, Pushover or webhooks (Slack, Discord, Home Assistant)
-  * backup and restore, schedule import/export
-  * works well on a phone, add it to your home screen
-  * zero-touch install: flash with Raspberry Pi Imager, copy one file to the SD card, power on
   * easy to create new kiln schedules and edit / modify existing schedules
   * no limit to runtime - fire for days if you want
   * view status from multiple devices at once - computer, tablet etc
@@ -44,16 +21,31 @@ Turns a Raspberry Pi into an inexpensive, web-enabled kiln controller.
   * support for skipping first part of profile to match current kiln temperature
   * prevents integral wind-up when temperatures not near the set point
   * automatic restarts if there is a power outage or other event
+  * web-configurable alerts for every safety and run-lifecycle event
   * easy scheduling of future kiln runs
 
 
-**Run Kiln Schedule**
+## Web Interface
 
-![Image](https://github.com/jbruce12000/kiln-controller/blob/main/public/assets/images/kiln-running.png)
+A full single-page web app provides real-time kiln monitoring, profile
+editing, scheduling, and live config editing. See the
+[Web Interface Guide](docs/web-interface.md) for details. Below are screenshots of each tab:
 
-**Edit Kiln Schedule**
 
-![Image](https://github.com/jbruce12000/kiln-controller/blob/main/public/assets/images/kiln-schedule.png)
+
+![Image](public/assets/images/tab-overview.png)
+
+**Details**
+
+![Image](public/assets/images/tab-details.png)
+
+**Schedules**
+
+![Image](public/assets/images/tab-profiles.png)
+
+**Config**
+
+![Image](public/assets/images/tab-config.png)
 
 ## Hardware
 
@@ -61,60 +53,62 @@ Turns a Raspberry Pi into an inexpensive, web-enabled kiln controller.
 
 | Image | Hardware | Description |
 | ------| -------- | ----------- |
-| ![Image](https://github.com/jbruce12000/kiln-controller/blob/main/public/assets/images/rpi.png) | [Raspberry Pi](https://www.adafruit.com/category/105) | Virtually any Raspberry Pi will work since only a few GPIO pins are being used. Any board supported by [blinka](https://circuitpython.org/blinka) and has SPI should work. You'll also want to make sure the board has wifi. If you use something other than a Raspberry PI and get it to work, let me know. |
-| ![Image](https://github.com/jbruce12000/kiln-controller/blob/main/public/assets/images/max31855.png) | [Adafruit MAX31855](https://www.adafruit.com/product/269) or [Adafruit MAX31856](https://www.adafruit.com/product/3263) | Thermocouple breakout board |
-| ![Image](https://github.com/jbruce12000/kiln-controller/blob/main/public/assets/images/k-type-thermocouple.png) | [Thermocouple](https://www.auberins.com/index.php?main_page=product_info&cPath=20_3&products_id=39) | Invest in a heavy duty, ceramic thermocouple designed for kilns. Make sure the type will work with your thermocouple board. Adafruit-MAX31855 works only with K-type. Adafruit-MAX31856 is flexible and works with many types, but folks usually pick S-type. |
-| ![Image](https://github.com/jbruce12000/kiln-controller/blob/main/public/assets/images/breadboard.png) | Breadboard | breadboard, ribbon cable, connector for pi's gpio pins & connecting wires |
-| ![Image](https://github.com/jbruce12000/kiln-controller/blob/main/public/assets/images/ssr.png) | Solid State Relay | Zero crossing, make sure it can handle the max current of your kiln. Even if the kiln is 220V you can buy a single [3 Phase SSR](https://www.auberins.com/index.php?main_page=product_info&cPath=2_30&products_id=331). It's like having 3 SSRs in one.  Relays this big always require a heat sink. |
-| ![Image](https://github.com/jbruce12000/kiln-controller/blob/main/public/assets/images/ks-1018.png) | Electric Kiln | There are many old electric kilns on the market that don't have digital controls. You can pick one up on the used market cheaply.  This controller will work with 110V or 220V (pick a proper SSR). My kiln is a Skutt KS-1018. |
+| ![Image](public/assets/images/rpi.png) | [Raspberry Pi](https://www.adafruit.com/category/105) | Virtually any Raspberry Pi will work since only a few GPIO pins are being used. Any board supported by [blinka](https://circuitpython.org/blinka) and has SPI should work. You'll also want to make sure the board has wifi. If you use something other than a Raspberry PI and get it to work, let me know. |
+| ![Image](public/assets/images/max31855.png) | [Adafruit MAX31855](https://www.adafruit.com/product/269) or [Adafruit MAX31856](https://www.adafruit.com/product/3263) | Thermocouple breakout board |
+| ![Image](public/assets/images/k-type-thermocouple.png) | [Thermocouple](https://www.auberins.com/index.php?main_page=product_info&cPath=20_3&products_id=39) | Invest in a heavy duty, ceramic thermocouple designed for kilns. Make sure the type will work with your thermocouple board. Adafruit-MAX31855 works only with K-type. Adafruit-MAX31856 is flexible and works with many types, but folks usually pick S-type. |
+| ![Image](public/assets/images/breadboard.png) | Breadboard | breadboard, ribbon cable, connector for pi's gpio pins & connecting wires |
+| ![Image](public/assets/images/ssr.png) | Solid State Relay | Zero crossing, make sure it can handle the max current of your kiln. Even if the kiln is 220V you can buy a single [3 Phase SSR](https://www.auberins.com/index.php?main_page=product_info&cPath=2_30&products_id=331). It's like having 3 SSRs in one.  Relays this big always require a heat sink. |
+| ![Image](public/assets/images/ks-1018.png) | Electric Kiln | There are many old electric kilns on the market that don't have digital controls. You can pick one up on the used market cheaply.  This controller will work with 110V or 220V (pick a proper SSR). My kiln is a Skutt KS-1018. |
 
 ### Schematic
 
-The pi has three gpio pins connected to the MAX31855 chip. D0 is configured as an input and CS and CLK are outputs. The signal that controls the solid state relay starts as a gpio output which drives a transistor acting as a switch in front of it. This transistor provides 5V and plenty of current to control the ssr. Since only four gpio pins are in use, any pi can be used for this project. See the [config](https://github.com/jbruce12000/kiln-controller/blob/main/config.py) file for gpio pin configuration.
+The pi has three gpio pins connected to the MAX31855 chip. D0 is configured as an input and CS and CLK are outputs. The signal that controls the solid state relay starts as a gpio output which drives a transistor acting as a switch in front of it. This transistor provides 5V and plenty of current to control the ssr. Since only four gpio pins are in use, any pi can be used for this project. See the [config](config.py) file for gpio pin configuration.
 
 My controller plugs into the wall, and the kiln plugs into the controller. 
 
 **WARNING** This project involves high voltages and high currents. Please make sure that anything you build conforms to local electrical codes and aligns with industry best practices.
 
-**Note:** The GPIO configuration in this schematic does not match the defaults, check [config](https://github.com/jbruce12000/kiln-controller/blob/main/config.py) and make sure the gpio pin configuration aligns with your actual connections.
+**Note:** The GPIO configuration in this schematic does not match the defaults, check [config](config.py) and make sure the gpio pin configuration aligns with your actual connections.
 
-![Image](https://github.com/jbruce12000/kiln-controller/blob/main/public/assets/images/schematic.png)
+![Image](public/assets/images/schematic.png)
 
 *Note: I tried to power my ssr directly using a gpio pin, but it did not work. My ssr required 25ma to switch and rpi's gpio could only provide 16ma. YMMV.*
 
 ## Software 
 
-### Raspberry Pi install
+### Raspberry PI OS
 
-See **[docs/install.md](docs/install.md)**. In short:
+Download [Raspberry PI OS](https://www.raspberrypi.org/software/). Use Rasberry PI Imaging tool to install the OS on an SD card. Boot the OS, open a terminal and...
 
-1. Flash *Raspberry Pi OS Lite* with Raspberry Pi Imager and set hostname, user and Wi-Fi in its customisation step.
-2. **Zero-touch:** copy [`provision/vendor-data`](provision/vendor-data) onto the SD card's `bootfs` drive, put the card in the Pi and power it on. Watch the progress at `http://kiln.local:8081`.
-3. **Or manually**, over SSH: `curl -sSL https://raw.githubusercontent.com/adman234/kiln-controller/main/install.sh | bash -s -- --protect-sd`
-
-Works on everything from the original Pi Zero W (use the 32-bit image) up.
-
-### Development / simulation on any computer
-
-    $ git clone https://github.com/adman234/kiln-controller
+    $ sudo apt-get update
+    $ sudo apt-get dist-upgrade
+    $ git clone https://github.com/jbruce12000/kiln-controller
     $ cd kiln-controller
-    $ python3 -m venv venv
+    $ make install
     $ source venv/bin/activate
-    $ pip install bottle gevent requests pytest
-    $ ./kiln-controller.py          # simulate = True by default
-    $ python -m pytest              # run the tests
+
+*Note: The above steps work on ubuntu if you prefer*
+
+For development and contributing, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Raspberry PI deployment
+
+If you're done playing around with simulations and want to deploy the code on a Raspberry PI to control a kiln, you'll need to do this in addition to the stuff listed above:
+
+    $ sudo raspi-config
+    interfacing options -> SPI -> Select Yes to enable
+    select reboot
 
 ## Configuration
 
-Most settings can be changed in the web UI (**Settings**, the gear button). They are saved in `storage/settings.json` and override the defaults in config.py. Delete that file to go back to the config.py defaults. Internally everything is Celsius; Fahrenheit is just a display choice. Here are some of the most important settings:
+All parameters are defined in config.py. You need to read through config.py carefully to understand each setting. Here are some of the most important settings:
 
 | Variable | Default | Description |
 | -------- | ------- | ----------- |
 | sensor_time_wait | 2 seconds | It's the duty cycle for the entire system.  It's set to two seconds by default which means that a decision is made every 2s about whether to turn on relay[s] and for how long. If you use mechanical relays, you may want to increase this. At 2s, my SSR switches 11,000 times in 13 hours. |
 | temp_scale | f | f for farenheit, c for celcius |
-| pid parameters | | Used to tune your kiln. See PID Tuning. |
+| pid parameters | | Used to tune your kiln. See PID Tuning or Autotuner. |
 | simulate | True | Simulate a kiln. Used to test the software by new users so they can check out the features. |
- 
 
 ## Testing
 
@@ -136,15 +130,14 @@ and you can use this script to examine each pin's state including input/output/v
 
 ## PID Tuning
 
-Use **Settings &rarr; PID &amp; Autotune** in the web UI. With an empty kiln, pick a target
-temperature (near where you most care about accurate control) and click *Start autotune*. The
-kiln heats up and is switched on and off around the target a few times (relay method); from the
-size and length of the swings the controller computes PID values and shows a few options. Click
-*Use* on the recommended one. It typically takes 1-3 hours.
+The Config tab on the web interface includes a built-in **PID Auto-Tuner** that heats 
+the kiln at full power to 400F, records the heating curve, and calculates optimal PID values using
+the Ziegler-Nichols method. The new values are written to `config.py`
+automatically and the controller restarts. See the
+[Web Interface Guide](docs/web-interface.md) for details.
 
-The old command line [step-response tuner](docs/ziegler_tuning.md) still works. No tuning is perfect across a wide temperature range. Here is a [PID Tuning Guide](docs/pid_tuning.md) if you end up having to manually tune.
-
-There is a state view that can help with tuning. It shows the P,I, and D parameters over time plus allows for a csv dump of data collected. It also shows lots of other details that might help with troubleshooting issues. Go to /state.
+If you end up having to manually tune, here is a
+[PID Tuning Guide](docs/pid_tuning.md).
 
 ## Usage
 
@@ -153,9 +146,9 @@ There is a state view that can help with tuning. It shows the P,I, and D paramet
     $ source venv/bin/activate; ./kiln-controller.py
 
 ### Autostart Server onBoot
-install.sh sets this up. If you installed by hand, run:
+If you want the server to autostart on boot, run the following command:
 
-    $ ./start-on-boot
+    $ /home/pi/kiln-controller/start-on-boot
 
 ### Client Access
 
@@ -168,15 +161,37 @@ In config.py, set **simulate=True**. Start the server and select a profile and c
 
 ### Scheduling a Kiln run
 
-Click **Start** and choose *Start in ...* or *Start at ...*. The delayed start is kept by the controller (you can close your browser) and survives a reboot. You can also use the API, see [examples](docs/schedule.md).
+You can schedule a firing to start at a specific date and time from the **Profiles** tab or 
+the **Schedule** button next to Start on the Overview tab. 
+Scheduled runs are saved to disk so they survive a reboot, and are managed by the running kiln-controller process.
 
 ### Alerts
 
-Phone alerts are built in: *Settings &rarr; Alerts*. The older stand-alone [watcher.py](docs/watcher.md) (Slack) still works if you want a second, independent check from another computer.
+The **Alerts** panel on the Config tab lets you choose which conditions raise an
+alert: safety-critical events (emergency shutoff, relay stuck on, thermocouple
+failure), run lifecycle events (started, completed, aborted, power-outage
+restart), and informational events. Selections are saved to disk and survive a
+reboot. See the [Alerts Guide](docs/alerts.md) for the full registry,
+detection thresholds, and delivery setup.
 
-### Logging firings to CSV
+All of these conditions are detected live while the controller runs, and each
+fired alert is written to the daemon log tagged `ALERT` with the details.
 
-    $ ./kiln-logger.py --hostname kiln.local:8081 --csvfile firing.csv --pidstats
+**Delivery** -- the bottom of the Alerts panel chooses where fired alerts go
+beyond the log:
+
+- **MQTT** -- publishes each alert as json to its own topic (default
+  `kiln/alert`) on the same broker as the live state stream. Requires
+  `mqtt_enable = True` in `config.py`.
+- **Webhook** -- posts each alert as json to any url: ntfy, discord, slack,
+  home assistant, pushover, or your own receiver.
+
+Both take effect immediately when toggled (no restart) and their settings are
+saved with the alert checkboxes.
+
+### Logging
+
+Daemon logs land in /var/log/daemon.log, and the **kiln-logger.py** script records a full firing to csv for graphing and analysis. See the [logging guide](docs/logs.md) for details.
 
 ## License
 
@@ -196,7 +211,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ## Support & Contact
 
 Please use the issue tracker for project related issues.
-If you're having trouble with hardware, I did too.  Here is a [troubleshooting guide](https://github.com/jbruce12000/kiln-controller/blob/main/docs/troubleshooting.md) I created for testing RPi gpio pins.
+If you're having trouble with hardware, I did too.  Here is a [troubleshooting guide](docs/troubleshooting.md) I created for testing RPi gpio pins.
 
 ## Origin
 This project was originally forked from https://github.com/apollo-ng/picoReflow but has diverged a large amount.
+

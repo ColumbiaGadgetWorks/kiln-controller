@@ -9,13 +9,11 @@ thumbs.db
 #config.py
 .idea/*
 state.json
+state.json.tmp
+config.py.bak
+storage/schedules.json
+db/*.db
+db/*.db-wal
+db/*.db-shm
 venv/*
-# per-install data written by the controller
-storage/settings.json
-storage/run_history.json
-storage/scheduled.json
-*.tmp
-.pytest_cache/
-__pycache__/
-storage/restarts.json
-storage/last-exit
+kiln_controller.egg-info/

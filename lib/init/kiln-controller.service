@@ -1,38 +1,9 @@
-# Template - install.sh fills in @USER@ and @DIR@ and copies this to
-# /etc/systemd/system/kiln-controller.service
 [Unit]
-Description=Kiln controller
-After=network-online.target time-sync.target
-Wants=network-online.target
+Description=kiln-controller
 
 [Service]
-# Type=notify + WatchdogSec: the control loop reports every cycle. If it
-# stops for 90 seconds systemd restarts the service and a firing in
-# progress resumes. A second freeze within the safety wait stops the
-# firing (Settings -> Safety).
-Type=notify
-NotifyAccess=main
-WatchdogSec=90
-TimeoutStartSec=120
-User=@USER@
-Group=@USER@
-WorkingDirectory=@DIR@
-Environment=PYTHONUNBUFFERED=1
-ExecStart=@DIR@/venv/bin/python @DIR@/kiln-controller.py
-# remember why the service stopped (e.g. "watchdog"), for the alert sent
-# when the firing resumes
-ExecStopPost=-/bin/sh -c 'echo "$SERVICE_RESULT $(date +%%s)" > @DIR@/storage/last-exit'
-# elements off even if the process was killed before its own exit handler ran
-ExecStopPost=-@DIR@/venv/bin/python @DIR@/tools/pins-off.py
-# the web UI's "restart controller" and software update exit and rely on this
-Restart=always
-RestartSec=5
-# the control loop matters more than anything else on this little computer
-Nice=-5
-# hardening that does not get in the way of GPIO/SPI access
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=full
+ExecStart=@REPO_DIR@/venv/bin/python @REPO_DIR@/kiln-controller.py
+WorkingDirectory=@REPO_DIR@
 
 [Install]
 WantedBy=multi-user.target
