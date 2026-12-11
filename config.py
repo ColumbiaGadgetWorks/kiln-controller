@@ -391,3 +391,36 @@ throttle_percent = 20
 # mqtt_pass = None
 # mqtt_topic = "kiln/sensor"
 # mqtt_kiln_name = "my-kiln"
+
+
+########################################################################
+# ColumbiaGadgetWorks fork additions (see FORK.md). Keep this block at the
+# end of the file: syncing with upstream then rarely touches it. Every
+# setting here has a default in the code, so it may also be left out.
+
+# systemd watchdog (needs the unit from tools/install-fork-service.sh): the
+# control loop reports to systemd every cycle, and if it hangs for 90
+# seconds the service is restarted and the firing resumes. If the
+# controller restarts (freeze, crash, power cut) again within
+# restart_loop_minutes, the firing is stopped instead of resumed.
+watchdog_enabled = True
+restart_loop_minutes = 5
+
+# safety contactor wired in series with the SSR, closed only while the
+# elements are in use (firing, autotune). A plain BCM pin number, e.g. 24.
+# None = no contactor.
+gpio_contactor = None
+gpio_contactor_invert = False
+
+# read-only public status page on its own port, for sharing through a
+# reverse proxy (docs/public-status.md). Point the proxy at this port
+# only, never at listening_port.
+public_status = False
+public_status_port = 8082
+public_status_title = "Kiln"
+public_status_show_profile = True
+public_status_show_errors = True
+
+# software update from the web UI (Config tab, Maintenance)
+update_repo_url = "https://github.com/ColumbiaGadgetWorks/kiln-controller"
+update_branch = "main"

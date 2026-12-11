@@ -9,6 +9,7 @@ import digitalio
 import adafruit_bitbangio as bitbangio
 import statistics
 from temp import to_c, to_display, delta_to_c, delta_to_display, display_pidstats, profile_to_c
+import cgw_safety  # fork layer: watchdog, restart loop guard, contactor
 
 log = logging.getLogger(__name__)
 
@@ -1182,6 +1183,10 @@ class Oven(threading.Thread):
             % (wanted or profile.name, startat)
         )
         resume_state = d.get("state")
+        allow, cause = cgw_safety.resume_allowed()  # fork layer: restart loop guard
+        if not allow:
+            cgw_safety.refuse_resume(self, d, cause)
+            return False
         self.run_profile(
             profile, startat=startat, allow_seek=False
         )  # We don't want a seek on an auto restart.
@@ -1263,6 +1268,7 @@ class Oven(threading.Thread):
 
     def run(self):
         while True:
+            cgw_safety.heartbeat()  # fork layer: systemd watchdog
             # never let an unhandled error kill this thread: that would
             # silently stop heater control while the ui keeps looking
             # normal. log the error, get back to a safe idle state (relay
@@ -1493,7 +1499,7 @@ class SimulatedOven(Oven):
 class RealOven(Oven):
     def __init__(self):
         self.board = RealBoard()
-        self.output = Output()
+        self.output = cgw_safety.make_output(Output)  # fork layer: optional contactor
         self.reset()
 
         # call parent init
