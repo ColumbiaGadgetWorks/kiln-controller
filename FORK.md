@@ -1,0 +1,188 @@
+# ColumbiaGadgetWorks fork
+
+This fork is [jbruce12000/kiln-controller](https://github.com/jbruce12000/kiln-controller)
+plus a small layer. Everything upstream has is used as upstream wrote it;
+the layer only adds what upstream doesn't have. That keeps GitHub's
+**Sync fork** button working: upstream changes merge without conflicts
+unless upstream edits one of the few lines marked `fork layer` below.
+
+## What the layer adds
+
+| Feature | Files |
+|---|---|
+| systemd watchdog: a hung control loop gets the service restarted and the firing resumes | `lib/cgw_safety.py`, `lib/sdnotify.py`, `lib/init/kiln-controller.service.d/cgw-fork.conf` |
+| restart loop guard: a second automatic resume within `restart_loop_minutes` stops the firing (`restart_not_resumed` alert) | `lib/cgw_safety.py` |
+| optional safety contactor in series with the SSR, closed only while the elements are in use | `lib/cgw_safety.py` (`gpio_contactor`) |
+| relay and contactor pins driven off after every stop of the service, also after a crash | `tools/pins-off.py`, the drop-in |
+| Pi hardware watchdog (a locked-up Pi reboots) | `tools/install-fork-service.sh` |
+| public read-only status page on its own port | `lib/publicstatus.py`, `public/status/`, `tools/status-server.py`, [docs/public-status.md](docs/public-status.md) |
+| backup and restore (Config tab → Maintenance) | `lib/cgw_layer.py`, `public/assets/js/cgw-maintenance.js` |
+| software update from the web UI, keeping the kiln's `config.py` | `lib/updater.py`, same panel |
+| refuses to start on an install whose old settings weren't migrated | `lib/cgw_layer.py` |
+| migration from the old fork | `tools/migrate-fork-settings.py` |
+
+Lines in upstream's files (each marked `fork layer`):
+
+* `lib/oven.py`: `import cgw_safety`, the restart guard in
+  `automatic_restart()`, `cgw_safety.heartbeat()` in `Oven.run()`, and
+  `cgw_safety.make_output(Output)` in `RealOven.__init__()`.
+* `kiln-controller.py`: `import cgw_layer`, `cgw_layer.refuse_unmigrated()`,
+  `cgw_layer.install(...)` in `main()`.
+* `public/index.html`: the script tag for the Maintenance panel.
+* `config.py`: the block at the very end. Every setting in it has a default
+  in the code, so a `config.py` without it still works.
+
+The tests for the layer are `Test/test_cgw_*.py` and
+`Test/test_migrate_fork_settings.py`; they run with upstream's tests.
+
+## Settings
+
+All settings are in `config.py`, as upstream does it. Edit the file, or
+use upstream's **Config** tab, which saves it and restarts the controller.
+The fork's own settings are the block at the end:
+
+| Setting | Default | |
+|---|---|---|
+| `watchdog_enabled` | `True` | heartbeat to systemd (`WatchdogSec=90` in the drop-in) |
+| `restart_loop_minutes` | `5` | a second resume within this many minutes stops the firing |
+| `gpio_contactor` | `None` | BCM pin of the contactor relay, `None` = no contactor |
+| `gpio_contactor_invert` | `False` | `True` if the contactor relay closes on a low pin |
+| `public_status` | `False` | turn the status page on |
+| `public_status_port` | `8082` | |
+| `public_status_title` | `"Kiln"` | |
+| `public_status_show_profile` | `True` | |
+| `public_status_show_errors` | `True` | |
+| `update_repo_url`, `update_branch` | this repository, `main` | what the Update button installs |
+
+## Upgrading the kiln from the old fork
+
+The old fork (up to commit `963ad67`, December 2026) kept its settings in
+`storage/settings.json` and had its own settings pages. This version uses
+upstream's `config.py` instead. The upgrade is done once, over SSH, with
+the kiln idle (no firing and no delayed start). **Don't use the old Update
+button for it**: it can't install this version (it stops and rolls back).
+
+The commands assume the install is in `~/kiln-controller`; use your own
+path if it's elsewhere.
+
+1. **Stop the controller and copy the whole install.** The copy is your way
+   back and the source for the migration.
+
+   ```bash
+   sudo systemctl stop kiln-controller
+   cp -a ~/kiln-controller ~/kiln-controller.pre-sync
+   sudo cp -a /etc/systemd/system/kiln-controller.service ~/kiln-controller.service.pre-sync
+   ```
+
+2. **Get the new code.**
+
+   ```bash
+   cd ~/kiln-controller
+   git remote set-url origin https://github.com/ColumbiaGadgetWorks/kiln-controller
+   git status --short
+   ```
+
+   If `git status` lists changed files (` M`), they're in the copy from
+   step 1, and the migration takes them from there. Put them back to the
+   committed version with `git checkout -- <file>`. Files marked `??` can
+   stay. Then:
+
+   ```bash
+   git pull --ff-only origin main
+   ```
+
+3. **Install the packages.** The old installer took gevent from apt,
+   because compiling it on a Pi Zero or Pi 1 takes hours. Allow only
+   ready-built packages:
+
+   ```bash
+   venv/bin/pip install --only-binary gevent,greenlet -e .
+   ```
+
+   If that fails because no ready-built gevent exists for this Pi, stop
+   here and go back (see below); don't let pip compile it.
+
+4. **Install the service.** Upstream's unit plus the fork's drop-in
+   (watchdog, restart, pins off after every stop, runs as you, not root):
+
+   ```bash
+   ./tools/install-fork-service.sh
+   ```
+
+5. **Migrate the settings.** Look at the list first, then write it:
+
+   ```bash
+   venv/bin/python tools/migrate-fork-settings.py --from ~/kiln-controller.pre-sync --dry-run
+   venv/bin/python tools/migrate-fork-settings.py --from ~/kiln-controller.pre-sync
+   ```
+
+   Check every value it lists, above all the sensor (`max31856`,
+   `thermocouple_type`), the pins, `emergency_shutoff_temp`, the PID
+   values and `temp_scale`. Lines starting with `WARNING` need you: they
+   name settings that have no place in this version. It writes
+   `config.py` (the old one stays as `config.py.pre-migration`),
+   `storage/alerts.json`, and the profiles, and renames
+   `storage/settings.json` to `settings.json.migrated`. Until that file is
+   renamed, the controller refuses to start (exit code 78, and systemd
+   doesn't retry).
+
+6. **Start it and check.**
+
+   ```bash
+   sudo systemctl start kiln-controller
+   systemctl status kiln-controller
+   journalctl -u kiln-controller -n 50
+   ```
+
+   * The web UI is on the same port as before (8081, kept by the
+     migration), the status page on 8082.
+   * The **Config** tab shows the migrated values; the schedules list shows
+     your profiles.
+   * Run a short test profile with the kiln empty and watch the relay
+     click and the temperature follow.
+   * On the **Config** tab, press **Send test alert** to check the webhook.
+
+7. **Reboot once** (`sudo reboot`): the groups `install-fork-service.sh`
+   added and the hardware watchdog take effect after a reboot.
+
+### Going back
+
+```bash
+sudo systemctl stop kiln-controller
+mv ~/kiln-controller ~/kiln-controller.failed
+mv ~/kiln-controller.pre-sync ~/kiln-controller
+sudo cp ~/kiln-controller.service.pre-sync /etc/systemd/system/kiln-controller.service
+sudo rm -r /etc/systemd/system/kiln-controller.service.d
+sudo systemctl daemon-reload
+sudo systemctl start kiln-controller
+```
+
+### What happened to each old fork feature
+
+| Old fork feature | Now |
+|---|---|
+| exit hook turns the relay off, refuse a second start, atomic restart file, `restart_not_resumed` alert, config limit check, cooled alert, `pinctrl` support, profile checks, no seek on scheduled starts | upstream has these; upstream's are used |
+| stall stop (heating too slowly) | upstream's `heat_rate_too_low` abort; stops at once instead of alerting and waiting |
+| stuck relay | upstream's `relay_stuck_on` alert; alerts but doesn't stop (Adam's decision, 2026-12-11) |
+| monotonic firing clock | dropped, upstream uses the wall clock (Adam's decision) |
+| web password, cross-site block | dropped (Adam's decision); the layer's backup, restore and update endpoints still check for same-origin requests from the local network |
+| ntfy and Pushover alerts | upstream's alerts with a JSON webhook; the migration moves an ntfy or webhook URL there; Pushover needs a webhook relay |
+| settings pages, setup wizard, pin map, schedule library, cost learning, C/F toggle, SSE API | upstream's UI and Config tab |
+| `install.sh` (zero-touch install) | upstream's `make install` and `start-on-boot`, then `tools/install-fork-service.sh` |
+| MAX6675, MAX31865, MCP9600 sensors | upstream reads MAX31855 and MAX31856 only; the migration refuses other boards |
+| firing history `storage/history.json` | stays on disk; upstream keeps new firings in `db/firings.db` |
+| Renovate, the fork's CI workflow | upstream's Dependabot and workflows |
+| watchdog, restart loop guard, contactor, pins off, hardware watchdog, status page, backup/restore, web update | kept, as the layer above |
+
+## Syncing with upstream
+
+Click **Sync fork** on GitHub. If it reports a conflict, upstream changed one
+of the `fork layer` lines; merge by hand:
+
+```bash
+git fetch upstream
+git merge upstream/main
+```
+
+Keep upstream's change and put the marked line back. Then run the tests
+(`uv run pytest Test`) before updating the kiln.

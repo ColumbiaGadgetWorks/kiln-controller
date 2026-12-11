@@ -36,18 +36,23 @@ LAN only ───────────────────────�
 
 ## 1. Turn it on
 
-Go to **Settings → Advanced → Public status page** and tick *Public status
-page*. You can also set:
+The settings are in the fork block at the end of `config.py` (edit the file,
+or use the **Config** tab). Set `public_status = True`. You can also set:
 
-* **Port:** default 8082.
-* **Title:** shown at the top of the page.
-* **Schedule name:** whether to show it.
-* **Error details:** whether to show them. With this off, the page only
-  says that the kiln needs attention.
+* `public_status_port`: default 8082.
+* `public_status_title`: shown at the top of the page.
+* `public_status_show_profile`: whether to show the schedule name.
+* `public_status_show_errors`: whether to show error details. With this
+  off, the page only says that the kiln needs attention.
 
-Save, then restart the controller when asked. Check it from your own
-network at `http://<pi-ip>:8082/`. **Settings → Diagnostics** shows
-whether it's running.
+Restart the controller (`sudo systemctl restart kiln-controller`). Check
+it from your own network at `http://<pi-ip>:8082/`. The controller's log
+says `public status page on port 8082` when it's running, and restarts
+the page by itself if it stops.
+
+The controller's own port is `listening_port` in `config.py`. Upstream's
+default is 9099; the migration keeps the old fork's 8081, so the diagram
+above and an existing proxy stay correct.
 
 ## 2. Nginx Proxy Manager
 
