@@ -12,7 +12,6 @@ for path in (ROOT, LIB):
         sys.path.insert(0, path)
 
 
-
 def _is_oven_thread(thread):
     return any(cls.__name__ == "Oven" for cls in type(thread).__mro__)
 
@@ -27,5 +26,7 @@ def no_leaked_oven_threads():
     test that builds a SimulatedOven or RealOven."""
     before = {t for t in threading.enumerate() if _is_oven_thread(t)}
     yield
-    leaked = [t for t in threading.enumerate() if _is_oven_thread(t) and t not in before and t.is_alive()]
+    leaked = [
+        t for t in threading.enumerate() if _is_oven_thread(t) and t not in before and t.is_alive()
+    ]
     assert not leaked, "test left an oven thread running: %s" % leaked
