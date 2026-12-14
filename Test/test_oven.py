@@ -1933,6 +1933,9 @@ def test_reset_if_emergency_simulated_sensor_never_stale(no_auto_restarts, monke
     monkeypatch.setattr(config, "emergency_stale_reading_seconds", 30)
     monkeypatch.setattr(config, "ignore_tc_stale_reading", False)
     monkeypatch.setattr(config, "emergency_heat_rate", 0)
+    # no control loop thread: one left running outlives this test and
+    # resumes later tests' restart files (see the conftest guard)
+    monkeypatch.setattr(oven_module().Oven, "start", lambda self: None)
     oven = SimulatedOven()
     oven.state = "RUNNING"
     oven.reset_if_emergency()
