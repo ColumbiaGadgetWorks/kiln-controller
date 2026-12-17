@@ -2,9 +2,9 @@
 
 This fork is [jbruce12000/kiln-controller](https://github.com/jbruce12000/kiln-controller)
 plus a small layer. Everything upstream has is used as upstream wrote it;
-the layer only adds what upstream doesn't have. That keeps GitHub's
-**Sync fork** button working: upstream changes merge without conflicts
-unless upstream edits one of the few lines marked `fork layer` below.
+the layer only adds what upstream doesn't have. That keeps syncing
+simple: upstream changes merge without conflicts unless upstream edits
+one of the few lines marked `fork layer` below.
 
 ## What the layer adds
 
@@ -176,13 +176,20 @@ sudo systemctl start kiln-controller
 
 ## Syncing with upstream
 
-Click **Sync fork** on GitHub. If it reports a conflict, upstream changed one
-of the `fork layer` lines; merge by hand:
+`main` only accepts pull requests with passing checks, so GitHub's
+**Sync fork** button can't update it. Merge upstream on a branch instead:
 
 ```bash
+git fetch origin
 git fetch upstream
-git merge upstream/main
+git switch -c chore/sync-upstream origin/main
+git merge upstream/main -m "chore: merge upstream main into the fork"
 ```
 
-Keep upstream's change and put the marked line back. Then run the tests
-(`uv run pytest Test`) before updating the kiln.
+If there is a conflict, upstream changed one of the `fork layer` lines: keep
+upstream's change and put the marked line back.
+
+Run the tests (`uv run pytest Test`), push the branch and open a pull request
+titled `chore: merge upstream main into the fork`. Merge it with **Create a
+merge commit**. A squash or rebase merge would leave the fork showing as
+behind upstream. Then update the kiln.
