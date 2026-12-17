@@ -3,7 +3,8 @@
 This fork is [jbruce12000/kiln-controller](https://github.com/jbruce12000/kiln-controller)
 plus a small layer. Everything upstream has is used as upstream wrote it;
 the layer only adds what upstream doesn't have. That keeps syncing
-simple: upstream changes merge without conflicts unless upstream edits one of the few lines marked `fork layer` below.
+simple: upstream changes merge without conflicts unless upstream edits
+one of the few lines marked `fork layer` below.
 
 ## What the layer adds
 
