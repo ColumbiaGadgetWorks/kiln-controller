@@ -8,7 +8,8 @@
 // - a Stop button in the top bar on every tab while a firing or an autotune
 //   is active, also after a reload or on another device
 // - Run asks first, and not in the seconds after a firing ended, when the
-//   Stop button under the pointer has just turned into Run
+//   Stop button under the pointer has just turned into Run: the Run buttons
+//   are gray until then
 // - a warning when the readings on the page are old
 // - says how a firing ended, instead of always "Run completed"
 //
@@ -21,7 +22,7 @@
   var STOP_TIMEOUT = 6000;
   var STOP_RETRY = 2000;
   var RUN_TIMEOUT = 10000;
-  var RUN_PAUSE = 5000; // no Run this long after a firing ended
+  var RUN_PAUSE = 3000; // no Run this long after a firing ended
   var STALE_AFTER = 15000;
 
   var oven = null; // last state the controller reported
@@ -31,6 +32,7 @@
   var stopping = false;
   var stop_tries = 0;
   var ended_at = -Infinity;
+  var awaiting_idle = false; // stop confirmed, but no status message shows it yet
   var run_name = null;
 
   function byId(id) { return document.getElementById(id); }
@@ -92,7 +94,25 @@
     );
   }
 
+  function runPaused() { return awaiting_idle || Date.now() - ended_at < RUN_PAUSE; }
+
+  // the schedule list is redrawn often, so kiln-controller.js calls this too
+  function runButtons() {
+    var paused = runPaused();
+    document.querySelectorAll('#profiles_list button[onclick^="selectProfile("][onclick$=", true)"]').forEach(function (b) {
+      b.disabled = paused;
+      b.classList.toggle("btn-secondary", paused);
+      b.classList.toggle("btn-success", !paused);
+    });
+  }
+
+  function pauseRun() {
+    ended_at = Date.now();
+    setTimeout(runButtons, RUN_PAUSE + 50);
+  }
+
   function render() {
+    runButtons();
     var button = byId("cgw_stop");
     if (!button) { return; }
     // with no word from the controller yet, offer Stop rather than hide it
@@ -129,7 +149,7 @@
       if (!stopping) { return; }
       if (!error && response && response.success) { stopConfirmed(); return; }
       if (stop_tries < STOP_TRIES) {
-        notice("The controller has not confirmed the stop yet. The kiln may still be heating. Trying again...");
+        notice("The controller has not confirmed the stop yet. The kiln may still be heating. Trying again, but if you can, switch it off at the breaker now.");
         setTimeout(tryStop, STOP_RETRY);
         return;
       }
@@ -141,7 +161,10 @@
 
   function stopConfirmed() {
     stopping = false;
-    ended_at = Date.now();
+    // the row's Stop turns into Run only with the next status message, so
+    // the pause is counted from there
+    awaiting_idle = isActive(oven);
+    pauseRun();
     if (oven === "TUNING") { tunerEnded(); }
     oven = "IDLE";
     notice("");
@@ -163,7 +186,7 @@
       toast("Not started: the kiln is already in use.", "error");
       return;
     }
-    if (Date.now() - ended_at < RUN_PAUSE) {
+    if (runPaused()) {
       toast("Not started: the kiln has only just stopped. Wait a few seconds.", "error");
       return;
     }
@@ -246,12 +269,16 @@
     // a notice about the previous firing, or a stop that has now happened
     if (before !== null && isActive(before) !== isActive(oven)) { notice(""); }
     if (isActive(before) && !isActive(oven)) {
-      ended_at = Date.now();
+      pauseRun();
       if (stopping) {
         stopConfirmed();
       } else if (isFiring(before)) {
         firingEnded(x.end_reason);
       }
+    }
+    if (awaiting_idle && !isActive(oven)) {
+      awaiting_idle = false;
+      pauseRun();
     }
     if (oven === "TUNING") {
       tunerActive();
@@ -318,7 +345,7 @@
     setInterval(checkStale, 1000);
   }
 
-  var controls = { status: status, send: send, checkStale: checkStale, startRun: startRun };
+  var controls = { status: status, send: send, checkStale: checkStale, startRun: startRun, runButtons: runButtons };
   window.cgwControls = controls;
   window.abortTask = stopKiln;
   window.stopTuner = stopKiln;

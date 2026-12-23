@@ -31,6 +31,8 @@ function element(tag) {
         addEventListener: function (name, f) { this.clicks.push(f); }
     };
 }
+var run_button = element("button");
+run_button.classList.toggle = function (name, on) { run_button.attrs[name] = on; };
 var nav = element("nav"), tabs = element("ul");
 nav.parentNode = element("body");
 tabs.parentNode = nav;
@@ -43,6 +45,7 @@ var document = {
     body: element("body"),
     createElement: element,
     getElementById: function (id) { return elements[id] || null; },
+    querySelectorAll: function () { return [run_button]; },
     querySelector: function (q) { return q === "nav.navbar" ? nav : tabs; }
 };
 var Date = { now: function () { return now; } };
@@ -128,6 +131,7 @@ def test_unanswered_stop_is_retried_and_then_reported(page):
     page.do('tick("RUNNING"); window.abortTask(); answer("no answer")')
     assert page.get('visible("cgw_notice")') is True
     assert "not confirmed" in page.get('text("cgw_notice_text")')
+    assert "breaker" in page.get('text("cgw_notice_text")')  # from the first try on
     for _ in range(4):
         page.do('later(2000); answer("HTTP 500")')
     assert page.get("requests.length") == 5
@@ -167,6 +171,27 @@ def test_second_click_on_stop_does_not_start_a_firing(page):
     assert page.get("modal_open") is False
     page.do('later(6000); tick("IDLE"); window.runTask()')
     assert page.get("modal_open") is True
+
+
+def test_run_is_gray_for_three_seconds_after_a_firing(page):
+    page.do('tick("RUNNING")')
+    assert page.get("run_button.disabled") is False
+    page.do('tick("IDLE", "completed"); later(2900); window.cgwControls.runButtons()')
+    assert page.get("run_button.disabled") is True
+    assert page.get('run_button.attrs["btn-secondary"]') is True
+    page.do("later(200)")  # comes back by itself
+    assert page.get("run_button.disabled") is False
+    assert page.get('run_button.attrs["btn-success"]') is True
+
+
+def test_run_pause_counts_from_when_stop_turns_into_run(page):
+    """the row changes with the status message, which can be long after the answer"""
+    page.do('tick("RUNNING"); window.abortTask(); answer(null, {success: true}); later(10000)')
+    assert page.get("run_button.disabled") is True
+    page.do('tick("IDLE", "stopped"); later(2900); window.cgwControls.runButtons()')
+    assert page.get("run_button.disabled") is True
+    page.do("later(200)")
+    assert page.get("run_button.disabled") is False
 
 
 @pytest.mark.parametrize(

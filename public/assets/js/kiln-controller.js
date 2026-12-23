@@ -1890,6 +1890,7 @@ function renderProfiles()
             + '</div>';
     }
     list.innerHTML = html;
+    if (typeof cgwControls !== 'undefined') { cgwControls.runButtons(); }  // fork layer
     listScheduledRuns();
 }
 
