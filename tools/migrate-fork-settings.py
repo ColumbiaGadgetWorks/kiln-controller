@@ -376,6 +376,8 @@ def plan(values):
     put("thermocouple_offset", number(delta(values["thermocouple_offset"])))
     put("relay_stuck_on_rise", number(delta(values["runaway_rise"])))
     put("relay_stuck_on_window", str(int(values["runaway_minutes"])))
+    put("stall_minutes", str(int(values["stall_minutes"])))
+    put("stall_rise", number(delta(values["stall_rise"])))
     put("catch_up_stalled_minutes", str(int(values["behind_schedule_minutes"])))
     put("sim_speedup_factor", str(int(values["sim_speedup_factor"])))
     for k in ("sim_c_heat", "sim_c_oven", "sim_p_heat", "sim_R_o_nocool", "sim_R_ho_noair"):
@@ -471,7 +473,7 @@ def plan(values):
         notes.append("WARNING ct_sensor dropped: current sensor checks are not ported")
     notes.append(
         "dropped (upstream behaviour instead): safety wait before stopping, "
-        "behind_schedule_stop_hours, stall window/rise, software_error_alert, "
+        "behind_schedule_stop_hours, software_error_alert, "
         "monotonic firing clock"
     )
     return out, {"enabled": enabled, "delivery": delivery}, notes

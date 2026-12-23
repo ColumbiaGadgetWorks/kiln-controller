@@ -5,6 +5,7 @@ import time
 import logging
 
 import config
+from cgw_safety import StallWatch  # fork layer: elements on, kiln not heating
 from temp import to_display, to_c, delta_to_c
 
 log = logging.getLogger(__name__)
@@ -152,6 +153,7 @@ class Tuner:
         self.method = DEFAULT_METHOD
         self.tangent_divisor = 8
         self._stop_requested = False
+        self.stall_watch = StallWatch()  # fork layer
 
     def start(self, target_temp_c, method=DEFAULT_METHOD, tangent_divisor=8):
         """Run the full tuning sequence. Must be called from a gevent
@@ -172,6 +174,7 @@ class Tuner:
         self.method = method
         self.tangent_divisor = tangent_divisor
         self._stop_requested = False
+        self.stall_watch.clear()  # fork layer
 
         log.info("========================================")
         log.info("tuner starting")
@@ -259,6 +262,9 @@ class Tuner:
                 config.thermocouple_offset
             )
             self._check_limits(temp)
+            stalled = self.stall_watch.update(temp, True)  # fork layer
+            if stalled:
+                raise ValueError("no temperature rise in %d minutes of full power" % stalled)
             self.csv_data.append((time.time(), to_display(temp)))
 
             # update oven attributes so OvenWatcher broadcasts progress

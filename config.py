@@ -406,6 +406,14 @@ throttle_percent = 20
 watchdog_enabled = True
 restart_loop_minutes = 5
 
+# stop the firing when the kiln is below the pid control window and has not
+# become stall_rise degrees warmer in stall_minutes: a dead element, an open
+# relay, or a thermocouple that is not in the kiln. Works on ramps and holds,
+# also while the schedule waits for the kiln. The auto-tuner uses it too.
+# 0 minutes = off. ignore_heat_rate_too_low = True alerts without stopping.
+stall_minutes = 45
+stall_rise = 5.4  # degrees (display scale)
+
 # safety contactor wired in series with the SSR, closed only while the
 # elements are in use (firing, autotune). A plain BCM pin number, e.g. 24.
 # None = no contactor.

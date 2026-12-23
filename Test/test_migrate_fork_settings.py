@@ -80,6 +80,8 @@ SETTINGS = {
     "runaway_rise": 20.0,
     "runaway_minutes": 15,
     "behind_schedule_minutes": 45,
+    "stall_minutes": 40,
+    "stall_rise": 5.0,
     "safety_grace_minutes": 7,
     "watchdog_enabled": True,
     "setup_done": True,
@@ -159,6 +161,7 @@ def test_values_land_in_upstream_config(tool, old, new):
     assert cfg.cooled_safe_temp == 122
     assert cfg.relay_stuck_on_rise == 36 and cfg.relay_stuck_on_window == 15
     assert cfg.catch_up_stalled_minutes == 45
+    assert cfg.stall_minutes == 40 and cfg.stall_rise == 9
     # fork layer block
     assert cfg.restart_loop_minutes == 7 and cfg.watchdog_enabled is True
     assert cfg.public_status is True and cfg.public_status_title == "CGW Kiln"

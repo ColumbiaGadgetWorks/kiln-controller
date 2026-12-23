@@ -1,7 +1,7 @@
 """ColumbiaGadgetWorks fork layer: safety additions on top of upstream.
 
 Kept small and in its own module so syncing with upstream rarely conflicts.
-lib/oven.py calls into it from four places (marked "fork layer"):
+lib/oven.py calls into it from a few places (marked "fork layer"):
 
 - heartbeat(): every pass of the oven control loop. Tells systemd the loop
   is alive (Type=notify + WatchdogSec in the unit). If the loop hangs,
@@ -9,6 +9,10 @@ lib/oven.py calls into it from four places (marked "fork layer"):
 - resume_allowed(): just before an automatic restart resumes a firing. A
   second resume within restart_loop_minutes means the problem is not fixed,
   so the firing is stopped instead (restart_not_resumed alert).
+- check_stalled(): with the other emergency checks. Ends a firing whose kiln
+  does not get warmer for stall_minutes although it should (lib/tuner.py
+  uses the same StallWatch).
+- idle_off(): every idle pass. Keeps the relay off while no firing runs.
 - make_output(): the relay output, wrapped with an optional safety
   contactor that is closed only while the elements are in use.
 
@@ -25,6 +29,7 @@ import time
 
 import config
 import sdnotify
+from temp import delta_to_c, to_display
 
 log = logging.getLogger(__name__)
 
@@ -180,6 +185,94 @@ def refuse_resume(oven, d, cause):
         runtime_minutes=round(runtime / 60),
         reason=reason,
     )
+
+
+# ---------------------------------------------------------------------
+# elements on, kiln not heating
+
+
+class StallWatch(object):
+    """notices a kiln that is asked to heat and does not: a dead element, an
+    open relay, a tripped breaker or a thermocouple that is not in the kiln.
+
+    upstream's heat_rate_too_low check looks only at rising segments, and
+    measures time on the schedule's clock, which kiln_must_catch_up stops
+    while the kiln is behind. This one uses real time and any segment."""
+
+    def __init__(self):
+        self.clear()
+
+    def clear(self):
+        self.since = None
+        self.lowest = None
+
+    def update(self, temp, wants_heat):
+        """call every duty cycle, temp in celsius. returns the minutes
+        without progress once that is too long, otherwise None. stall_minutes
+        = 0 turns the check off."""
+        limit = float(setting("stall_minutes", 45))
+        if not wants_heat or limit <= 0:
+            self.clear()
+            return None
+        now = time.monotonic()
+        rise = delta_to_c(float(setting("stall_rise", 5.4)))
+        if self.since is None or temp >= self.lowest + rise:
+            self.since = now
+            self.lowest = temp
+            return None
+        # a kiln that is still cooling must climb back from its lowest point
+        self.lowest = min(self.lowest, temp)
+        minutes = (now - self.since) / 60
+        return minutes if minutes >= limit else None
+
+
+def check_stalled(oven):
+    """end a firing whose kiln has been colder than the pid control window
+    for stall_minutes without getting warmer"""
+    watch = oven.__dict__.setdefault("stall_watch", StallWatch())
+    if oven.state not in ("RUNNING", "PAUSED"):
+        watch.clear()
+        return
+    # a new firing starts afresh, also when it follows a stop right away
+    run = getattr(oven, "run_sequence", None)
+    if run != oven.__dict__.get("stall_watch_run"):
+        oven.stall_watch_run = run
+        watch.clear()
+    temp = oven._current_temp()
+    if temp is None:
+        return
+    behind = oven.target - temp > delta_to_c(config.pid_control_window)
+    minutes = watch.update(temp, behind)
+    if minutes is None:
+        return
+    watch.clear()
+    log.error("emergency!!! elements on for %d minutes and the kiln is not heating" % minutes)
+    oven._emit(
+        "heat_rate_too_low",
+        minutes=round(minutes),
+        temperature=to_display(temp),
+        target=to_display(oven.target),
+        profile=oven.profile.name if oven.profile else None,
+    )
+    if not setting("ignore_heat_rate_too_low", False):
+        oven.abort_run(reason="kiln not heating")
+
+
+# ---------------------------------------------------------------------
+# relay off while idle
+
+
+def idle_off(oven):
+    """called on every idle pass. Stop runs on another thread: when it lands
+    between the pid result and the relay switching on, the control thread
+    switches the relay on after the firing has ended, and at full power
+    nothing switched it off again."""
+    if oven.state != "IDLE":
+        return
+    oven.heat = 0
+    output = getattr(oven, "output", None)
+    if output is not None:
+        output.cool(0)
 
 
 # ---------------------------------------------------------------------
