@@ -18,6 +18,7 @@ one of the few lines marked `fork layer` below.
 | relay and contactor pins driven off after every stop of the service, also after a crash | `tools/pins-off.py`, the drop-in |
 | Pi hardware watchdog (a locked-up Pi reboots) | `tools/install-fork-service.sh` |
 | public read-only status page on its own port | `lib/publicstatus.py`, `public/status/`, `tools/status-server.py`, [docs/public-status.md](docs/public-status.md) |
+| Stop and Run confirmed by the controller: a Stop button on every tab (firings and autotune), Run asks first, a warning when the page's readings are old, and how a firing ended | `public/assets/js/cgw-controls.js` |
 | backup and restore (Config tab → Maintenance) | `lib/cgw_layer.py`, `public/assets/js/cgw-maintenance.js` |
 | software update from the web UI, keeping the kiln's `config.py` | `lib/updater.py`, same panel |
 | refuses to start on an install whose old settings weren't migrated | `lib/cgw_layer.py` |
@@ -33,7 +34,11 @@ Lines in upstream's files (each marked `fork layer`):
 * `kiln-controller.py`: `import cgw_layer`, `cgw_layer.refuse_unmigrated()`,
   `cgw_layer.install(...)` in `main()`.
 * `lib/tuner.py`: `StallWatch` in the heating phase.
-* `public/index.html`: the script tag for the Maintenance panel.
+* `lib/oven.py`: `end_reason` in `Oven.get_state()`.
+* `public/index.html`: the script tags for the Maintenance panel and the
+  Stop and Run controls.
+* `public/assets/js/kiln-controller.js`: the call to `cgwControls.status()`, and
+  no "Run completed" message when that is loaded.
 * `config.py`: the block at the very end. Every setting in it has a default
   in the code, so a `config.py` without it still works.
 

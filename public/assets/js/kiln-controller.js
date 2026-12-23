@@ -2611,6 +2611,7 @@ function init()
     ws_status.onmessage = function(e)
     {
         var x = JSON.parse(e.data);
+        if (window.cgwControls) { window.cgwControls.status(x); }  // fork layer
 
         // keep the latest oven state around so the schedule dialog can
         // offer to chain a firing after the one in progress.
@@ -2691,7 +2692,8 @@ function init()
             updateOverviewStatus();
             if (state!=state_last)
             {
-                if(state_last == "RUNNING" && state != "PAUSED" )
+                // fork layer: cgw-controls.js says how the firing really ended
+                if(!window.cgwControls && state_last == "RUNNING" && state != "PAUSED" )
                 {
                     showGrowl("<i class=\"bi bi-exclamation-triangle-fill\"></i> <b>Run completed</b>", 'success', 0);
                 }
