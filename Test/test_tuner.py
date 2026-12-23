@@ -399,6 +399,31 @@ def test_zero_stale_limit_disables_the_check(loop, monkeypatch):
     assert tuner.error is None
 
 
+def test_no_temperature_rise_aborts_the_tune(loop, monkeypatch):
+    """a thermocouple that slipped out reads a steady, valid room
+    temperature; the tuner used to heat at full power for hours"""
+    import cgw_safety
+
+    tuner, oven = loop
+    monkeypatch.setattr(config, "stall_minutes", 45, raising=False)
+    now = [1000.0]
+    monkeypatch.setattr(cgw_safety, "time", types.SimpleNamespace(monotonic=lambda: now[0]))
+
+    def minute_passes(o, n):
+        now[0] += 60
+        o.temp_c = 20.0
+
+    oven.on_cycle = minute_passes
+
+    tuner.start(to_c(1000))
+
+    assert tuner.state == Tuner.ERROR
+    assert "no temperature rise" in tuner.error
+    assert 45 <= oven.cycles <= 47
+    assert_relay_off(oven)
+    assert oven.state == "IDLE"
+
+
 def test_wall_clock_limit_aborts_the_tune(loop, monkeypatch):
     """a frozen reading below target used to keep the elements on for
     hours; now the run is capped"""

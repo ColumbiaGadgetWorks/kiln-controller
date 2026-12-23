@@ -12,6 +12,8 @@ one of the few lines marked `fork layer` below.
 |---|---|
 | systemd watchdog: a hung control loop gets the service restarted and the firing resumes | `lib/cgw_safety.py`, `lib/sdnotify.py`, `lib/init/kiln-controller.service.d/cgw-fork.conf` |
 | restart loop guard: a second automatic resume within `restart_loop_minutes` stops the firing (`restart_not_resumed` alert) | `lib/cgw_safety.py` |
+| stops a firing or autotune whose kiln does not get warmer, on ramps and holds (`stall_minutes`, `stall_rise`) | `lib/cgw_safety.py` |
+| relay held off on every idle pass, and before a restart from the config editor | `lib/cgw_safety.py`, `kiln-controller.py` |
 | optional safety contactor in series with the SSR, closed only while the elements are in use | `lib/cgw_safety.py` (`gpio_contactor`) |
 | relay and contactor pins driven off after every stop of the service, also after a crash | `tools/pins-off.py`, the drop-in |
 | Pi hardware watchdog (a locked-up Pi reboots) | `tools/install-fork-service.sh` |
@@ -24,10 +26,13 @@ one of the few lines marked `fork layer` below.
 Lines in upstream's files (each marked `fork layer`):
 
 * `lib/oven.py`: `import cgw_safety`, the restart guard in
-  `automatic_restart()`, `cgw_safety.heartbeat()` in `Oven.run()`, and
+  `automatic_restart()`, `cgw_safety.heartbeat()` in `Oven.run()`,
+  `cgw_safety.idle_off()` in `Oven._run_once()`, `cgw_safety.check_stalled()`
+  in `Oven.reset_if_emergency()`, and
   `cgw_safety.make_output(Output)` in `RealOven.__init__()`.
 * `kiln-controller.py`: `import cgw_layer`, `cgw_layer.refuse_unmigrated()`,
   `cgw_layer.install(...)` in `main()`.
+* `lib/tuner.py`: `StallWatch` in the heating phase.
 * `public/index.html`: the script tag for the Maintenance panel.
 * `config.py`: the block at the very end. Every setting in it has a default
   in the code, so a `config.py` without it still works.
@@ -45,6 +50,8 @@ The fork's own settings are the block at the end:
 |---|---|---|
 | `watchdog_enabled` | `True` | heartbeat to systemd (`WatchdogSec=90` in the drop-in) |
 | `restart_loop_minutes` | `5` | a second resume within this many minutes stops the firing |
+| `stall_minutes` | `45` | stop when the kiln should heat but is not `stall_rise` warmer in this time, `0` = off |
+| `stall_rise` | `5.4` | degrees, display scale |
 | `gpio_contactor` | `None` | BCM pin of the contactor relay, `None` = no contactor |
 | `gpio_contactor_invert` | `False` | `True` if the contactor relay closes on a low pin |
 | `public_status` | `False` | turn the status page on |
@@ -162,7 +169,7 @@ sudo systemctl start kiln-controller
 | Old fork feature | Now |
 |---|---|
 | exit hook turns the relay off, refuse a second start, atomic restart file, `restart_not_resumed` alert, config limit check, cooled alert, `pinctrl` support, profile checks, no seek on scheduled starts | upstream has these; upstream's are used |
-| stall stop (heating too slowly) | upstream's `heat_rate_too_low` abort; stops at once instead of alerting and waiting |
+| stall stop (heating too slowly) | kept in the layer (`stall_minutes`, `stall_rise`), next to upstream's `heat_rate_too_low` abort; stops without the old safety wait |
 | stuck relay | upstream's `relay_stuck_on` alert; alerts but doesn't stop (Adam's decision, 2026-12-11) |
 | monotonic firing clock | dropped, upstream uses the wall clock (Adam's decision) |
 | web password, cross-site block | dropped (Adam's decision); the layer's backup, restore and update endpoints still check for same-origin requests from the local network |

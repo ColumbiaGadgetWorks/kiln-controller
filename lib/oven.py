@@ -755,6 +755,7 @@ class Oven(threading.Thread):
                 self.abort_run(reason="temperature reading stale")
 
         self.check_heat_rate_emergency()
+        cgw_safety.check_stalled(self)  # fork layer: elements on, kiln not heating
 
     def target_is_rising(self):
         """True if the profile currently demands the kiln heat up, i.e.
@@ -1309,6 +1310,7 @@ class Oven(threading.Thread):
     def _run_once(self):
         log.debug("Oven running on " + threading.current_thread().name)
         if self.state == "IDLE":
+            cgw_safety.idle_off(self)  # fork layer: relay off while idle
             if not self.restart_outage_checked:
                 self.restart_outage_checked = True
                 self.check_unresumed_outage()

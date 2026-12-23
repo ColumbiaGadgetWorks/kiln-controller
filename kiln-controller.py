@@ -1830,6 +1830,7 @@ TEMPERATURE_SETTINGS = (
     "throttle_below_temp",
     "thermocouple_offset",
     "sim_t_env",
+    "stall_rise",  # fork layer
 )
 
 
@@ -1971,6 +1972,9 @@ def api_config_editor_save():
             # give the http response a moment to flush to the browser first
             gevent.sleep(1)
             log.info("restarting process now")
+            # fork layer: execv skips every exit handler, and the relay pin
+            # keeps its level until the new process sets it up
+            oven.shutdown()
             sys.stdout.flush()
             sys.stderr.flush()
             logging.shutdown()

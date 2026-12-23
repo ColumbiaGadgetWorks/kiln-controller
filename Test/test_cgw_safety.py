@@ -207,6 +207,154 @@ def test_sdnotify_without_systemd(monkeypatch):
 
 
 ########################################################################
+# elements on, kiln not heating
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """cgw_safety's monotonic clock, moved by hand"""
+    now = types.SimpleNamespace(t=1000.0)
+    monkeypatch.setattr(cgw_safety, "time", types.SimpleNamespace(monotonic=lambda: now.t))
+    monkeypatch.setattr(config, "stall_minutes", 45, raising=False)
+    monkeypatch.setattr(config, "stall_rise", 5.4, raising=False)  # 3 C on a F kiln
+    monkeypatch.setattr(config, "temp_scale", "f")
+    monkeypatch.setattr(config, "pid_control_window", 18)  # 10 C
+    monkeypatch.setattr(config, "ignore_heat_rate_too_low", False, raising=False)
+    return now
+
+
+class StallOven:
+    """what check_stalled needs of an Oven"""
+
+    def __init__(self, temp=500.0, target=600.0):
+        self.state = "RUNNING"
+        self.run_sequence = 1
+        self.profile = None
+        self.temp = temp
+        self.target = target
+        self.alerts = []
+        self.aborts = []
+
+    def _current_temp(self):
+        return self.temp
+
+    def _emit(self, alert_id, **context):
+        self.alerts.append(alert_id)
+
+    def abort_run(self, reason="stopped"):
+        self.aborts.append(reason)
+        self.state = "IDLE"
+
+
+def fire(oven, clock, minutes, rise_per_minute=0.0):
+    for _ in range(minutes):
+        cgw_safety.check_stalled(oven)
+        if oven.state == "IDLE":
+            return
+        clock.t += 60
+        oven.temp += rise_per_minute
+
+
+@pytest.mark.parametrize("state", ["RUNNING", "PAUSED"])
+@pytest.mark.parametrize("rate", [0.0, -1.0], ids=["flat", "cooling"])
+def test_stall_ends_a_firing_that_does_not_heat(clock, state, rate):
+    """a hold has no rising target, so upstream's check never fired"""
+    oven = StallOven()
+    oven.state = state
+    fire(oven, clock, 44, rate)
+    assert oven.aborts == []
+    fire(oven, clock, 5, rate)
+    assert oven.aborts == ["kiln not heating"]
+    assert oven.alerts == ["heat_rate_too_low"]
+
+
+def test_stall_leaves_a_slow_kiln_alone(clock):
+    oven = StallOven(target=1000.0)
+    fire(oven, clock, 600, rise_per_minute=0.1)  # 6 C an hour
+    assert oven.aborts == [] and oven.alerts == []
+
+
+def test_stall_ignores_a_kiln_at_its_target(clock):
+    oven = StallOven(temp=595.0, target=600.0)
+    fire(oven, clock, 600)
+    assert oven.aborts == []
+
+
+def test_stall_ignores_a_controlled_cooling(clock):
+    oven = StallOven(temp=700.0, target=600.0)
+    fire(oven, clock, 600)
+    assert oven.aborts == []
+
+
+def test_stall_timer_restarts_with_a_new_firing(clock):
+    """time between two firings is not time without heat"""
+    oven = StallOven()
+    fire(oven, clock, 40)
+    oven.state = "IDLE"
+    clock.t += 3600
+    oven.state = "RUNNING"
+    oven.run_sequence = 2
+    oven.temp = 100.0
+    fire(oven, clock, 40)
+    assert oven.aborts == []
+
+
+def test_stall_only_alerts_when_told_to_ignore(clock, monkeypatch):
+    monkeypatch.setattr(config, "ignore_heat_rate_too_low", True, raising=False)
+    oven = StallOven()
+    fire(oven, clock, 100)
+    assert oven.aborts == []
+    # once per stall_minutes, not on every duty cycle
+    assert oven.alerts == ["heat_rate_too_low"] * 2
+
+
+def test_stall_minutes_zero_turns_it_off(clock, monkeypatch):
+    monkeypatch.setattr(config, "stall_minutes", 0, raising=False)
+    oven = StallOven()
+    fire(oven, clock, 600)
+    assert oven.aborts == [] and oven.alerts == []
+
+
+def test_emergency_checks_include_the_stall(monkeypatch):
+    import inspect
+
+    src = inspect.getsource(Oven.reset_if_emergency)
+    assert "cgw_safety.check_stalled(self)" in src
+
+
+########################################################################
+# relay off while idle
+
+
+def test_idle_pass_switches_the_relay_off(monkeypatch):
+    """Stop between the pid result and the relay switching on used to leave
+    the elements at full power while the kiln showed IDLE"""
+    monkeypatch.setattr(oven_module.time, "sleep", lambda s: None)
+    monkeypatch.setattr(Oven, "automatic_restart", lambda self: False)
+    oven = Oven()
+    oven.output = FakeOutput([])
+    oven.output.heat(0)
+    oven.heat = 1.0
+    assert oven.output.heater.value is True
+    oven._run_once()
+    assert oven.output.heater.value is False
+    assert oven.heat == 0
+
+
+def test_idle_off_leaves_a_firing_alone():
+    oven = types.SimpleNamespace(state="RUNNING", heat=1.0, output=FakeOutput([]))
+    oven.output.heat(0)
+    cgw_safety.idle_off(oven)
+    assert oven.output.heater.value is True and oven.heat == 1.0
+
+
+def test_idle_off_without_a_relay():
+    oven = types.SimpleNamespace(state="IDLE", heat=1.0)  # simulated oven
+    cgw_safety.idle_off(oven)
+    assert oven.heat == 0
+
+
+########################################################################
 # restart loop guard
 
 

@@ -51,6 +51,9 @@ class StubOven:
     def abort_run(self):
         pass
 
+    def shutdown(self):
+        pass
+
 
 class FakeConfigFinder:
     """meta-path finder so importlib.reload() can resolve a module that
@@ -237,6 +240,21 @@ def test_post_valid_config_schedules_restart(fake_config, spawn_log):
     assert module.kwh_rate == new_rate
     assert len(spawn_log) == 1
     assert callable(spawn_log[0])
+
+
+def test_restart_switches_the_relay_off_first(fake_config, spawn_log, monkeypatch):
+    """execv runs no exit handlers, so a relay that was on stayed on until
+    the new process had set up its pins"""
+    post_config({"config": CONFIG_TMPL})
+    calls = []
+    monkeypatch.setattr(
+        controller.oven, "shutdown", lambda: calls.append("relay off"), raising=False
+    )
+    monkeypatch.setattr(controller.gevent, "sleep", lambda s: None)
+    monkeypatch.setattr(controller.logging, "shutdown", lambda: None)
+    monkeypatch.setattr(controller.os, "execv", lambda *a: calls.append("execv"))
+    spawn_log[0]()
+    assert calls == ["relay off", "execv"]
 
 
 def test_post_valid_config_idle_still_restarts(fake_config, spawn_log):
