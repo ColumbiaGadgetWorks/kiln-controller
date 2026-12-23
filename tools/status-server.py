@@ -22,6 +22,7 @@ import urllib.request
 import gevent
 from gevent.pool import Pool
 from gevent.pywsgi import WSGIServer, WSGIHandler
+from gevent.socket import wait_read
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
@@ -51,6 +52,15 @@ def die_with_parent():
         pass
 
 
+def exit_with_stdin():
+    """the controller restarts itself in place (execv): the same process
+    goes on, so die_with_parent() does not fire, but its end of our stdin
+    pipe closes. Nothing is ever written to it."""
+    wait_read(0)
+    log.info("the controller ended or restarted, exiting")
+    os._exit(0)
+
+
 def fetcher(app, source, interval):
     """one request to the controller every interval, however many visitors"""
     while True:
@@ -68,6 +78,9 @@ def main():
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--source", default="http://127.0.0.1:8081/api/public-status")
     p.add_argument("--interval", type=float, default=5.0)
+    p.add_argument(
+        "--exit-with-stdin", action="store_true", help="exit when stdin closes (the controller)"
+    )
     a = p.parse_args()
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -81,6 +94,8 @@ def main():
     urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({})))
     app = StatusApp()
     gevent.spawn(fetcher, app, a.source, a.interval)
+    if a.exit_with_stdin:
+        gevent.spawn(exit_with_stdin)
     server = WSGIServer(
         (a.host, a.port), app, spawn=Pool(MAX_CONNECTIONS), handler_class=TimeoutHandler, log=None
     )
