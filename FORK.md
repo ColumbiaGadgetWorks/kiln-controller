@@ -20,7 +20,7 @@ one of the few lines marked `fork layer` below.
 | public read-only status page on its own port | `lib/publicstatus.py`, `public/status/`, `tools/status-server.py`, [docs/public-status.md](docs/public-status.md) |
 | Stop and Run confirmed by the controller: a Stop button on every tab (firings and autotune), Run asks first and is gray for 3 seconds after a firing, a warning when the page's readings are old, and how a firing ended | `public/assets/js/cgw-controls.js` |
 | backup and restore (Config tab → Maintenance) | `lib/cgw_layer.py`, `public/assets/js/cgw-maintenance.js` |
-| software update from the web UI, keeping the kiln's `config.py` | `lib/updater.py`, same panel |
+| software update from the web UI, keeping the kiln's `config.py`; restarts the controller once the kiln is idle | `lib/updater.py`, same panel |
 | refuses to start on an install whose old settings weren't migrated | `lib/cgw_layer.py` |
 | migration from the old fork | `tools/migrate-fork-settings.py` |
 

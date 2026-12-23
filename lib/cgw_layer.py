@@ -292,6 +292,31 @@ def restart_controller(oven):
         os.execv(sys.executable, [sys.executable] + sys.argv)
 
 
+def from_any_thread(callback):
+    """a function that any thread may call to run callback on the calling
+    thread's gevent loop. Timers and greenlets belong to the loop of the
+    thread that makes them: gevent.spawn_later() in the updater's thread
+    never fires, because nothing runs a loop there."""
+    import gevent
+
+    wake = gevent.get_hub().loop.async_()
+    wake.start(callback)
+    return lambda: wake.send()
+
+
+def restart_when_idle(oven, delay=3.0):
+    """an update takes minutes on a Pi Zero, so a firing may have been
+    started since it began: never restart under it"""
+    import gevent
+
+    gevent.sleep(delay)
+    if oven.state != "IDLE":
+        log.warning("updated, but the kiln is in use: restarting when it is idle")
+    while oven.state != "IDLE":
+        gevent.sleep(5)
+    restart_controller(oven)
+
+
 def install(app, oven, watcher, alert_manager, scheduler):
     import bottle
     import gevent
@@ -302,7 +327,7 @@ def install(app, oven, watcher, alert_manager, scheduler):
     recorder = publicstatus.Recorder()
     watcher.add_observer(recorder)
     alert_manager.add_sink(recorder)
-    updater = Updater(restart=lambda: gevent.spawn_later(3.0, restart_controller, oven))
+    updater = Updater(restart=from_any_thread(lambda: gevent.spawn(restart_when_idle, oven)))
 
     def refuse(message, status=400):
         bottle.response.status = status
@@ -401,9 +426,13 @@ def install(app, oven, watcher, alert_manager, scheduler):
 
 def run_public_status():
     """the status page server as a low-priority child process, restarted
-    if it stops"""
+    if it stops.
+
+    Not gevent.subprocess: that makes gevent collect every child process
+    of the controller, and the subprocess module then reports exit code 0
+    for all of them. The updater would take a config.py merge conflict or
+    code that does not compile for a success."""
     import gevent
-    from gevent import subprocess as gsubprocess
 
     cmd = [
         sys.executable,
@@ -412,13 +441,16 @@ def run_public_status():
         str(int(getattr(config, "public_status_port", 8082))),
         "--source",
         "http://127.0.0.1:%d/api/public-status" % int(config.listening_port),
+        "--exit-with-stdin",
     ]
     while True:
         try:
-            p = gsubprocess.Popen(cmd)
+            # the pipe closes when the controller ends or restarts in place
+            p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
             log.info("public status page started on port %s" % cmd[3])
-            rc = p.wait()
-            log.warning("public status page exited with code %s, restarting in 10s" % rc)
+            while p.poll() is None:  # wait() would block the web server
+                gevent.sleep(2)
+            log.warning("public status page exited with code %s, restarting in 10s" % p.returncode)
         except Exception as e:
             log.error("public status page failed: %s, restarting in 10s" % e)
         gevent.sleep(10)
