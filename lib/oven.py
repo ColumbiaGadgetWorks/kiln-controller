@@ -986,6 +986,7 @@ class Oven(threading.Thread):
             "currency_type": config.currency_type,
             "profile": self.profile.name if self.profile else None,
             "run_id": self.run_sequence,
+            "end_reason": self.end_reasons.get(self.ended_run_sequence),  # fork layer
             "pidstats": self.get_display_pidstats(),
             "catching_up": self.catching_up,
             "temp_errors": temp_errors,
