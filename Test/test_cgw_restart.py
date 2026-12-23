@@ -65,7 +65,10 @@ codes = []
 
 def work():
     for _ in range(10):
-        codes.append(subprocess.run(["sh", "-c", "exit 3"]).returncode)
+        # output captured, as the updater runs git: gevent then wins the
+        # race for the exit code nearly every time
+        p = subprocess.run(["sh", "-c", "sleep 0.05; exit 3"], capture_output=True)
+        codes.append(p.returncode)
 
 
 t = threading.Thread(target=work)
