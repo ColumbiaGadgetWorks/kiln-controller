@@ -78,6 +78,19 @@ def is_loopback(request):
     return ip is not None and ip.is_loopback and not proxied
 
 
+def same_origin(request):
+    """False when a browser opens a websocket from another website's page.
+    Browsers do not stop that themselves, unlike for json posts, and always
+    send Origin. Scripts such as kiln-logger.py may leave it out. A proxy that
+    changes Host passes the original on in X-Forwarded-Host."""
+    origin = request.environ.get("HTTP_ORIGIN")
+    if not origin:
+        return True
+    site = origin.split("://", 1)[-1].lower()
+    hosts = (request.environ.get("HTTP_HOST"), request.environ.get("HTTP_X_FORWARDED_HOST"))
+    return site in [h.lower() for h in hosts if h]
+
+
 def local_request_error(request):
     """why a request may not change the kiln's software or settings
     through these endpoints, or None"""
