@@ -19,6 +19,7 @@ one of the few lines marked `fork layer` below.
 | Pi hardware watchdog (a locked-up Pi reboots) | `tools/install-fork-service.sh` |
 | public read-only status page on its own port | `lib/publicstatus.py`, `public/status/`, `tools/status-server.py`, [docs/public-status.md](docs/public-status.md) |
 | Stop and Run confirmed by the controller: a Stop button on every tab (firings and autotune), Run asks first and is gray for 3 seconds after a firing, a warning when the page's readings are old, and how a firing ended | `public/assets/js/cgw-controls.js` |
+| the control page's websockets refuse connections from other websites' pages | `lib/cgw_layer.py` (`same_origin`) |
 | backup and restore (Config tab → Maintenance) | `lib/cgw_layer.py`, `public/assets/js/cgw-maintenance.js` |
 | software update from the web UI, keeping the kiln's `config.py`; restarts the controller once the kiln is idle | `lib/updater.py`, same panel |
 | refuses to start on an install whose old settings weren't migrated | `lib/cgw_layer.py` |
@@ -32,7 +33,8 @@ Lines in upstream's files (each marked `fork layer`):
   in `Oven.reset_if_emergency()`, and
   `cgw_safety.make_output(Output)` in `RealOven.__init__()`.
 * `kiln-controller.py`: `import cgw_layer`, `cgw_layer.refuse_unmigrated()`,
-  `cgw_layer.install(...)` in `main()`.
+  `cgw_layer.install(...)` in `main()`, `cgw_layer.same_origin()` in
+  `get_websocket_from_request()`.
 * `lib/tuner.py`: `StallWatch` in the heating phase.
 * `lib/oven.py`: `end_reason` in `Oven.get_state()`.
 * `public/index.html`: the script tags for the Maintenance panel and the
@@ -177,7 +179,7 @@ sudo systemctl start kiln-controller
 | stall stop (heating too slowly) | kept in the layer (`stall_minutes`, `stall_rise`), next to upstream's `heat_rate_too_low` abort; stops without the old safety wait |
 | stuck relay | upstream's `relay_stuck_on` alert; alerts but doesn't stop (Adam's decision, 2026-12-11) |
 | monotonic firing clock | dropped, upstream uses the wall clock (Adam's decision) |
-| web password, cross-site block | dropped (Adam's decision); the layer's backup, restore and update endpoints still check for same-origin requests from the local network |
+| web password, cross-site block | password dropped (Adam's decision); websockets refuse other sites, and the layer's backup, restore and update endpoints still check for same-origin requests from the local network |
 | ntfy and Pushover alerts | upstream's alerts with a JSON webhook; the migration moves an ntfy or webhook URL there; Pushover needs a webhook relay |
 | settings pages, setup wizard, pin map, schedule library, cost learning, C/F toggle, SSE API | upstream's UI and Config tab |
 | `install.sh` (zero-touch install) | upstream's `make install` and `start-on-boot`, then `tools/install-fork-service.sh` |

@@ -2557,6 +2557,9 @@ def get_websocket_from_request():
     wsock = env.get("wsgi.websocket")
     if not wsock:
         bottle.abort(400, "Expected WebSocket request.")
+    if not cgw_layer.same_origin(bottle.request):  # fork layer
+        log.warning("websocket from another site refused: %s" % bottle.request.get_header("Origin"))
+        bottle.abort(403, "Cross-site WebSocket refused.")
     return wsock
 
 

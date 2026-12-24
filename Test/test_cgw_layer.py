@@ -321,3 +321,33 @@ def test_status_app_serves_only_reads():
     assert out["status"].startswith("405")
     app({"REQUEST_METHOD": "GET", "PATH_INFO": "/api/control"}, start_response)
     assert out["status"].startswith("404")
+
+
+########################################################################
+# websockets from other sites
+
+
+@pytest.mark.parametrize(
+    "headers, allowed",
+    [
+        ({"Host": "kiln:8081", "Origin": "http://kiln:8081"}, True),
+        ({"Host": "Kiln:8081", "Origin": "http://kiln:8081"}, True),
+        ({"Host": "kiln:8081"}, True),  # a script, not a browser
+        ({"Host": "kiln:8081", "Origin": "http://evil.example"}, False),
+        ({"Host": "kiln:8081", "Origin": "http://kiln:80"}, False),
+        ({"Host": "kiln:8081", "Origin": "http://kiln:8081.evil.example"}, False),
+        ({"Host": "kiln:8081", "Origin": "null"}, False),
+        (
+            {
+                "Host": "10.0.0.5:8081",
+                "X-Forwarded-Host": "kiln.example",
+                "Origin": "https://kiln.example",
+            },
+            True,
+        ),
+    ],
+)
+def test_same_origin(headers, allowed):
+    environ = {"HTTP_" + k.upper().replace("-", "_"): v for k, v in headers.items()}
+    request = types.SimpleNamespace(environ=environ)
+    assert cgw_layer.same_origin(request) is allowed
