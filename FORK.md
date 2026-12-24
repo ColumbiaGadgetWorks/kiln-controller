@@ -11,7 +11,7 @@ one of the few lines marked `fork layer` below.
 | Feature | Files |
 |---|---|
 | systemd watchdog: a hung control loop gets the service restarted and the firing resumes | `lib/cgw_safety.py`, `lib/sdnotify.py`, `lib/init/kiln-controller.service.d/cgw-fork.conf` |
-| restart loop guard: a second automatic resume within `restart_loop_minutes` stops the firing (`restart_not_resumed` alert) | `lib/cgw_safety.py` |
+| restart loop guard: a second automatic resume within `restart_loop_minutes` stops the firing (`restart_not_resumed` alert). Restarts after a config save don't count | `lib/cgw_safety.py` |
 | stops a firing or autotune whose kiln does not get warmer, on ramps and holds (`stall_minutes`, `stall_rise`) | `lib/cgw_safety.py` |
 | relay held off on every idle pass, and before a restart from the config editor | `lib/cgw_safety.py`, `kiln-controller.py` |
 | optional safety contactor in series with the SSR, closed only while the elements are in use | `lib/cgw_safety.py` (`gpio_contactor`) |
@@ -39,6 +39,8 @@ Lines in upstream's files (each marked `fork layer`):
   Stop and Run controls.
 * `public/assets/js/kiln-controller.js`: the calls to `cgwControls.status()`
   and `cgwControls.runButtons()`, and no "Run completed" message when that is loaded.
+* `kiln-controller.py`: `oven.shutdown()` and `cgw_safety.planned_restart()`
+  before the config editor's restart.
 * `config.py`: the block at the very end. Every setting in it has a default
   in the code, so a `config.py` without it still works.
 
