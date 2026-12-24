@@ -1339,7 +1339,7 @@ class Oven(threading.Thread):
             # paused firings save too: an outage while paused must
             # resume paused (see automatic_restart), not rewind to
             # the last RUNNING sample and silently unpause.
-            self.save_automatic_restart_state()
+            cgw_safety.save_state(self)  # fork layer: a failed write does not end the firing
             self.heat_then_cool()
             self.reset_if_emergency()
             self.reset_if_schedule_ended()
@@ -1347,7 +1347,7 @@ class Oven(threading.Thread):
             return
         if self.state == "RUNNING":
             self.update_cost()
-            self.save_automatic_restart_state()
+            cgw_safety.save_state(self)  # fork layer: a failed write does not end the firing
             self.kiln_must_catch_up()
             self.update_runtime()
             self.update_target_temp()

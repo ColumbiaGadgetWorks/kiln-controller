@@ -32,6 +32,7 @@ Alerts come in three tiers, shown most critical first in the panel:
 | `restart_resumed` | Firing resumed after power outage | The controller restarted after an outage and resumed the run automatically. |
 | `restart_not_resumed` | Run not resumed after power outage | Power was out longer than the automatic restart window, so the firing did not resume and needs attention. |
 | `catch_up_stalled` | Kiln falling behind schedule | The kiln has been unable to keep up with its target temperature for an extended period. |
+| `restart_state_not_saved` | Firing progress could not be saved | Writing to the SD card failed. The firing goes on, but after a power cut it may not resume, or resume from an older point. |
 | `scheduled_run_missed` | Scheduled run missed | A scheduled firing could not start when its time arrived. |
 
 ### Info -- normal lifecycle worth knowing about

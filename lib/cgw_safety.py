@@ -203,6 +203,26 @@ def refuse_resume(oven, d, cause):
 
 
 # ---------------------------------------------------------------------
+# restart file
+
+
+def save_state(oven):
+    """save the restart file on every pass of a firing. A write that fails
+    (full or worn SD card) only means that a restart would resume from an
+    older state, or not at all: alert, and keep firing. Other errors still end
+    the firing."""
+    try:
+        oven.save_automatic_restart_state()
+    except OSError as e:
+        log.error("could not save the restart state, the firing goes on: %s" % e)
+        oven._emit(
+            "restart_state_not_saved",
+            error=str(e),
+            profile=oven.profile.name if oven.profile else None,
+        )
+
+
+# ---------------------------------------------------------------------
 # elements on, kiln not heating
 
 
