@@ -79,6 +79,13 @@ ALERTS = [
         "description": "The kiln has been unable to keep up with its target temperature for an extended period.",
         "criticality": WARNING,
     },
+    # fork layer: lib/cgw_safety.py
+    {
+        "id": "restart_state_not_saved",
+        "label": "Firing progress could not be saved",
+        "description": "Writing to the SD card failed (full or worn out). The firing goes on, but after a power cut it may not resume, or resume from an older point.",
+        "criticality": WARNING,
+    },
     {
         "id": "scheduled_run_missed",
         "label": "Scheduled run missed",
