@@ -33,6 +33,8 @@ Alerts come in three tiers, shown most critical first in the panel:
 | `restart_not_resumed` | Run not resumed after power outage | Power was out longer than the automatic restart window, so the firing did not resume and needs attention. |
 | `catch_up_stalled` | Kiln falling behind schedule | The kiln has been unable to keep up with its target temperature for an extended period. |
 | `scheduled_run_missed` | Scheduled run missed | A scheduled firing could not start when its time arrived. |
+| `kiln_no_power` | Kiln is not switched on | A firing was started or scheduled, but the elements draw no current (needs a [current sensor](current-sensor.md)). |
+| `current_sensor_failed` | Current sensor not working | The current sensor could not be read, so nothing checked that the kiln is switched on. |
 
 ### Info -- normal lifecycle worth knowing about
 

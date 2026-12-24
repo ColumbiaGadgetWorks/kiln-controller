@@ -45,6 +45,7 @@ profile_path = config.kiln_profiles_directory
 
 from temp import f_to_c, c_to_f, to_c, to_display, display_scale, profile_to_c, profile_units
 import cgw_layer  # fork layer: see FORK.md
+import cgw_current  # fork layer
 
 cgw_layer.refuse_unmigrated()
 
@@ -1679,6 +1680,7 @@ def api_schedule(json_body):
             return {"success": False, "error": "invalid chain_after %s" % chain_after}
     entry = scheduler.add(wanted, epoch, startat=startat, chain_after=chain_after)
     log.info("api scheduled profile %s at %s" % (wanted, epoch))
+    cgw_current.check_soon(oven)  # fork layer: warn now if the kiln is off
     return {"success": True, "id": entry["id"], "profile": wanted, "start_time": epoch}
 
 

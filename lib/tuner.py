@@ -5,6 +5,7 @@ import time
 import logging
 
 import config
+import cgw_current  # fork layer: is the kiln switched on
 from cgw_safety import StallWatch  # fork layer: elements on, kiln not heating
 from temp import to_display, to_c, delta_to_c
 
@@ -189,6 +190,7 @@ class Tuner:
         self.oven.target = target_temp_c
 
         try:
+            cgw_current.check_tune(self.oven)  # fork layer
             self._record(target_temp_c)
 
             if self._stop_requested:

@@ -85,6 +85,19 @@ ALERTS = [
         "description": "A scheduled firing could not start when its time arrived.",
         "criticality": WARNING,
     },
+    # fork layer: lib/cgw_current.py
+    {
+        "id": "kiln_no_power",
+        "label": "Kiln is not switched on",
+        "description": "A firing was started or scheduled, but the elements draw no current. A started firing waits until someone switches the kiln on and presses Check again.",
+        "criticality": WARNING,
+    },
+    {
+        "id": "current_sensor_failed",
+        "label": "Current sensor not working",
+        "description": "The current sensor could not be read, so nothing checked that the kiln is switched on. The firing goes ahead.",
+        "criticality": WARNING,
+    },
     {
         "id": "config_limit_implausible",
         "label": "A safety limit in config.py cannot work",
