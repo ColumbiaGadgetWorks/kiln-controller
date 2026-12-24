@@ -35,6 +35,7 @@ import tarfile
 import tempfile
 import time
 
+import cgw_safety
 import config
 
 log = logging.getLogger(__name__)
@@ -286,6 +287,7 @@ def restart_controller(oven):
     """outputs off, then start the controller again in place, the way
     upstream's config editor does"""
     log.warning("restarting the controller (fork layer)")
+    cgw_safety.planned_restart()
     try:
         oven.shutdown()
     finally:

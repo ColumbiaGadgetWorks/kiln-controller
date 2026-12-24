@@ -45,6 +45,7 @@ profile_path = config.kiln_profiles_directory
 
 from temp import f_to_c, c_to_f, to_c, to_display, display_scale, profile_to_c, profile_units
 import cgw_layer  # fork layer: see FORK.md
+import cgw_safety  # fork layer
 
 cgw_layer.refuse_unmigrated()
 
@@ -1975,6 +1976,7 @@ def api_config_editor_save():
             # fork layer: execv skips every exit handler, and the relay pin
             # keeps its level until the new process sets it up
             oven.shutdown()
+            cgw_safety.planned_restart()
             sys.stdout.flush()
             sys.stderr.flush()
             logging.shutdown()
