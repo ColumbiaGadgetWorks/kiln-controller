@@ -420,6 +420,17 @@ stall_rise = 5.4  # degrees (display scale)
 gpio_contactor = None
 gpio_contactor_invert = False
 
+# current sensor: a clamp-on CT around one element wire, on an ADS1115 ADC
+# (docs/current-sensor.md). When a firing starts the elements are switched on
+# for a moment, and if no current flows (the kiln's power switch or breaker is
+# off) the firing waits and you get an alert. "ads1115", or None = no sensor.
+ct_sensor = None
+ct_i2c_address = "0x48"
+ct_channel = "diff_0_1"  # A0 - A1. also diff_2_3, a0, a1, a2, a3
+ct_adc_range = 2.048  # volts: 4.096, 2.048, 1.024 or 0.512
+ct_amps_per_volt = 30.0  # calibration: 30 for an SCT-013-030, 50 for an -050
+ct_on_threshold = 2.0  # amps. less than this counts as switched off
+
 # read-only public status page on its own port, for sharing through a
 # reverse proxy (docs/public-status.md). Point the proxy at this port
 # only, never at listening_port.

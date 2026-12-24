@@ -10,6 +10,7 @@ import adafruit_bitbangio as bitbangio
 import statistics
 from temp import to_c, to_display, delta_to_c, delta_to_display, display_pidstats, profile_to_c
 import cgw_safety  # fork layer: watchdog, restart loop guard, contactor
+import cgw_current  # fork layer: current sensor, is the kiln switched on
 
 log = logging.getLogger(__name__)
 
@@ -990,6 +991,7 @@ class Oven(threading.Thread):
             "pidstats": self.get_display_pidstats(),
             "catching_up": self.catching_up,
             "temp_errors": temp_errors,
+            "power_check": cgw_current.status(self),  # fork layer
         }
         return state
 
@@ -1212,6 +1214,7 @@ class Oven(threading.Thread):
                 self.ended_run_sequence = max(self.ended_run_sequence, saved_ended)
             else:
                 self.ended_run_sequence = max(self.ended_run_sequence, saved_run_id - 1)
+        cgw_current.resumed(self, d)  # fork layer: do not hold it halfway
         saved_run_started = d.get("run_started")
         if resume_state == "PAUSED":
             # the outage struck while paused: stay paused (and do not
@@ -1312,6 +1315,7 @@ class Oven(threading.Thread):
         log.debug("Oven running on " + threading.current_thread().name)
         if self.state == "IDLE":
             cgw_safety.idle_off(self)  # fork layer: relay off while idle
+            cgw_current.idle_check(self)  # fork layer: a firing was scheduled
             if not self.restart_outage_checked:
                 self.restart_outage_checked = True
                 self.check_unresumed_outage()
@@ -1332,6 +1336,8 @@ class Oven(threading.Thread):
             self.reset()
             time.sleep(1)
             return
+        if self.state in ("PAUSED", "RUNNING") and cgw_current.hold(self):
+            return  # fork layer: the kiln is not switched on, wait for the user
         if self.state == "PAUSED":
             self.start_time = self.get_start_time()
             self.update_runtime()

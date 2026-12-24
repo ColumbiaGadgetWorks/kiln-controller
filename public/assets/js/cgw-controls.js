@@ -12,6 +12,8 @@
 //   are gray until then
 // - a warning when the readings on the page are old
 // - says how a firing ended, instead of always "Run completed"
+// - says when the current sensor finds the kiln switched off, with a button to
+//   check again and one to fire anyway (lib/cgw_current.py)
 //
 // Replaces upstream's abortTask, runTask and stopTuner. kiln-controller.js
 // calls cgwControls.status() with every status message.
@@ -67,7 +69,7 @@
   function isActive(s) { return isFiring(s) || s === "TUNING"; }
 
   // done(error, response): error is set when there was no usable answer
-  function send(body, timeout, done) {
+  function send(body, timeout, done, url) {
     var finished = false;
     var abort = window.AbortController ? new AbortController() : null;
     function finish(error, response) {
@@ -80,7 +82,7 @@
       finish("no answer");
       if (abort) { abort.abort(); }
     }, timeout);
-    fetch("/api", {
+    fetch(url || "/api", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -247,6 +249,38 @@
   }
 
   // -------------------------------------------------------------------
+  // the current sensor found the kiln switched off
+
+  function power(problem) {
+    shown("cgw_power", !!problem);
+    if (!problem) { return; }
+    var unread = problem.reason === "sensor";
+    var next = "";
+    if (problem.waiting) {
+      next = " The firing is waiting. Switch the kiln on, then press Check again.";
+    } else if (!unread) {
+      next = " A scheduled firing will wait at its start if the kiln is still off.";
+    }
+    byId("cgw_power_text").textContent = problem.message + next;
+    byId("cgw_power_ignore").textContent = problem.waiting ? "Fire anyway" : "Dismiss";
+    shown("cgw_power_retry", !unread);
+    byId("cgw_power_retry").disabled = !!problem.checking;
+    byId("cgw_power_retry").textContent = problem.checking ? "Checking..." : "Check again";
+  }
+
+  function answerPower(action) {
+    controls.send({ action: action }, RUN_TIMEOUT, function (error, response) {
+      if (error || !response || !response.success) {
+        toast("Not done: " + (error || (response && response.error) || "unknown error"), "error");
+      } else if (action === "retry") {
+        byId("cgw_power_retry").disabled = true; // until the next status message
+      } else {
+        shown("cgw_power", false);
+      }
+    }, "/api/cgw/power");
+  }
+
+  // -------------------------------------------------------------------
   // status messages
 
   function firingEnded(reason) {
@@ -285,6 +319,7 @@
     } else if (before === "TUNING") {
       tunerEnded();
     }
+    power(x.power_check);
     render();
   }
 
@@ -309,7 +344,14 @@
 
     var dismiss = el("button", { type: "button", class: "btn-close", "aria-label": "Close" });
     dismiss.addEventListener("click", function () { notice(""); });
+    var retry = el("button", { id: "cgw_power_retry", type: "button", class: "btn btn-dark btn-sm ms-2", text: "Check again" });
+    retry.addEventListener("click", function () { answerPower("retry"); });
+    var ignore = el("button", { id: "cgw_power_ignore", type: "button", class: "btn btn-outline-dark btn-sm ms-2", text: "Fire anyway" });
+    ignore.addEventListener("click", function () { answerPower("ignore"); });
     var messages = el("div", { class: "sticky-top", role: "alert" }, [
+      el("div", { id: "cgw_power", class: "alert alert-danger rounded-0 mb-0 fw-bold", style: "display:none" }, [
+        el("span", { id: "cgw_power_text" }), retry, ignore
+      ]),
       el("div", { id: "cgw_notice", class: "alert alert-danger alert-dismissible rounded-0 mb-0 fw-bold", style: "display:none" }, [
         el("span", { id: "cgw_notice_text" }), dismiss
       ]),

@@ -190,6 +190,12 @@ def fork_defaults(cfg):
         "sim_speedup_factor": int(g("sim_speedup_factor", 1)),
         "web_password": str(g("web_password", "")),
         "ct_sensor": str(g("ct_sensor", "none")),
+        "ct_prefire_check": bool(g("ct_prefire_check", True)),
+        "ct_i2c_address": str(g("ct_i2c_address", "0x48")),
+        "ct_channel": str(g("ct_channel", "diff_0_1")),
+        "ct_adc_range": float(g("ct_adc_range", 2.048)),
+        "ct_amps_per_volt": float(g("ct_amps_per_volt", 30.0)),
+        "ct_on_threshold": float(g("ct_on_threshold", 2.0)),
         "safety_grace_minutes": int(g("safety_grace_minutes", 5)),
         "runaway_detect": bool(g("runaway_detect", True)),
         "runaway_minutes": int(g("runaway_minutes", 15)),
@@ -469,8 +475,17 @@ def plan(values):
         )
     if values.get("web_password"):
         notes.append("WARNING web_password dropped: upstream has no web password (Adam's call)")
-    if values.get("ct_sensor", "none") != "none":
-        notes.append("WARNING ct_sensor dropped: current sensor checks are not ported")
+    if values["ct_sensor"] != "none":
+        # the old fork could keep the sensor and switch this check off
+        put("ct_sensor", repr(str(values["ct_sensor"])) if values["ct_prefire_check"] else "None")
+        for key in ("ct_i2c_address", "ct_channel"):
+            put(key, repr(str(values[key])))
+        for key in ("ct_adc_range", "ct_amps_per_volt", "ct_on_threshold"):
+            put(key, number(values[key]))
+        notes.append(
+            "current sensor: only the check at the start of a firing is kept; no current or "
+            "a stuck relay during a firing, low current and measured energy are not ported"
+        )
     notes.append(
         "dropped (upstream behaviour instead): safety wait before stopping, "
         "behind_schedule_stop_hours, software_error_alert, "

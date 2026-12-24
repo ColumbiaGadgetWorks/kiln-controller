@@ -367,3 +367,12 @@ def test_bundled_profiles_stay_upstreams(tool, old, new):
         text=True,
     ).stdout
     assert " M " not in status and "D " not in status
+
+
+def test_current_sensor(tool, old, new):
+    settings = dict(SETTINGS, ct_sensor="ads1115", ct_amps_per_volt=50.0)
+    (old / "storage" / "settings.json").write_text(json.dumps(settings))
+    run(tool, old, new)
+    cfg = load_config(new / "config.py", tool)
+    assert cfg.ct_sensor == "ads1115" and cfg.ct_amps_per_volt == 50
+    assert cfg.ct_channel == "diff_0_1" and cfg.ct_on_threshold == 2

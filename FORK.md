@@ -13,6 +13,7 @@ one of the few lines marked `fork layer` below.
 | systemd watchdog: a hung control loop gets the service restarted and the firing resumes | `lib/cgw_safety.py`, `lib/sdnotify.py`, `lib/init/kiln-controller.service.d/cgw-fork.conf` |
 | restart loop guard: a second automatic resume within `restart_loop_minutes` stops the firing (`restart_not_resumed` alert). Restarts after a config save don't count | `lib/cgw_safety.py` |
 | stops a firing or autotune whose kiln does not get warmer, on ramps and holds (`stall_minutes`, `stall_rise`) | `lib/cgw_safety.py` |
+| current sensor (optional): warns and waits when a firing is started and the kiln is not switched on | `lib/cgw_current.py`, `tools/test-current-sensor.py`, [docs/current-sensor.md](docs/current-sensor.md) |
 | a failed write of the restart file alerts (`restart_state_not_saved`) instead of ending the firing | `lib/cgw_safety.py` |
 | relay held off on every idle pass, and before a restart from the config editor | `lib/cgw_safety.py`, `kiln-controller.py` |
 | optional safety contactor in series with the SSR, closed only while the elements are in use | `lib/cgw_safety.py` (`gpio_contactor`) |
@@ -36,8 +37,14 @@ Lines in upstream's files (each marked `fork layer`):
   `cgw_safety.make_output(Output)` in `RealOven.__init__()`.
 * `kiln-controller.py`: `import cgw_layer`, `cgw_layer.refuse_unmigrated()`,
   `cgw_layer.install(...)` in `main()`, `cgw_layer.same_origin()` in
-  `get_websocket_from_request()`.
-* `lib/tuner.py`: `StallWatch` in the heating phase.
+  `get_websocket_from_request()`, and `cgw_current.check_soon()` in
+  `api_schedule()`.
+* `lib/oven.py`: `import cgw_current`, `resumed()` in `automatic_restart()`,
+  `idle_check()` and `hold()` in `_run_once()`, and `power_check` in
+  `get_state()`.
+* `lib/tuner.py`: `StallWatch` in the heating phase, and
+  `cgw_current.check_tune()` before it.
+* `lib/alerts.py`: the alerts `kiln_no_power` and `current_sensor_failed`.
 * `lib/oven.py`: `end_reason` in `Oven.get_state()`.
 * `public/index.html`: the script tags for the Maintenance panel and the
   Stop and Run controls.
@@ -65,6 +72,10 @@ The fork's own settings are the block at the end:
 | `stall_rise` | `5.4` | degrees, display scale |
 | `gpio_contactor` | `None` | BCM pin of the contactor relay, `None` = no contactor |
 | `gpio_contactor_invert` | `False` | `True` if the contactor relay closes on a low pin |
+| `ct_sensor` | `None` | `"ads1115"` = current sensor fitted |
+| `ct_i2c_address`, `ct_channel`, `ct_adc_range` | `"0x48"`, `"diff_0_1"`, `2.048` | how the ADS1115 is wired |
+| `ct_amps_per_volt` | `30.0` | calibration, from the model of the clamp |
+| `ct_on_threshold` | `2.0` | less than this many amps counts as switched off |
 | `public_status` | `False` | turn the status page on |
 | `public_status_port` | `8082` | |
 | `public_status_title` | `"Kiln"` | |
@@ -182,6 +193,7 @@ sudo systemctl start kiln-controller
 | exit hook turns the relay off, refuse a second start, atomic restart file, `restart_not_resumed` alert, config limit check, cooled alert, `pinctrl` support, profile checks, no seek on scheduled starts | upstream has these; upstream's are used |
 | stall stop (heating too slowly) | kept in the layer (`stall_minutes`, `stall_rise`), next to upstream's `heat_rate_too_low` abort; stops without the old safety wait |
 | stuck relay | upstream's `relay_stuck_on` alert; alerts but doesn't stop (Adam's decision, 2026-12-11) |
+| current sensor (CT clamp) | the check at the start of a firing is kept in the layer (`ct_sensor`); no current, low current or a stuck relay during a firing, and measured energy, are not ported |
 | monotonic firing clock | dropped, upstream uses the wall clock (Adam's decision) |
 | web password, cross-site block | password dropped (Adam's decision); websockets refuse other sites, and the layer's backup, restore and update endpoints still check for same-origin requests from the local network |
 | ntfy and Pushover alerts | upstream's alerts with a JSON webhook; the migration moves an ntfy or webhook URL there; Pushover needs a webhook relay |

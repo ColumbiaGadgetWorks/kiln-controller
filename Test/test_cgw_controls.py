@@ -281,3 +281,34 @@ def test_state_reports_how_the_last_firing_ended():
     oven.end_reasons = {3: "kiln not heating"}
     oven.ended_run_sequence = 3
     assert oven.get_state()["end_reason"] == "kiln not heating"
+
+
+NO_POWER = '{state: "%s", time_step: 2, power_check: {reason: "%s", message: "No current.", waiting: %s, checking: %s}}'
+
+
+def test_kiln_not_switched_on(page):
+    page.do("window.cgwControls.status(%s)" % (NO_POWER % ("RUNNING", "no_power", "true", "false")))
+    assert page.get('visible("cgw_power")') is True
+    assert "Switch the kiln on" in page.get('text("cgw_power_text")')
+    assert page.get('text("cgw_power_ignore")') == "Fire anyway"
+    page.do("elements.cgw_power_retry.clicks[0]()")
+    assert page.get("requests") == [{"action": "retry"}]
+    page.do("answer(null, {success: true})")
+    assert page.get("elements.cgw_power_retry.disabled") is True
+    page.do("window.cgwControls.status(%s)" % (NO_POWER % ("RUNNING", "no_power", "true", "true")))
+    assert page.get('text("cgw_power_retry")') == "Checking..."
+    page.do('tick("RUNNING")')
+    assert page.get('visible("cgw_power")') is False
+
+
+def test_kiln_not_switched_on_for_a_scheduled_firing(page):
+    page.do("window.cgwControls.status(%s)" % (NO_POWER % ("IDLE", "no_power", "false", "false")))
+    assert "scheduled firing will wait" in page.get('text("cgw_power_text")')
+    assert page.get('text("cgw_power_ignore")') == "Dismiss"
+
+
+def test_unreadable_current_sensor_can_only_be_dismissed(page):
+    page.do("window.cgwControls.status(%s)" % (NO_POWER % ("RUNNING", "sensor", "false", "false")))
+    assert page.get('visible("cgw_power_retry")') is False
+    page.do("elements.cgw_power_ignore.clicks[0](); answer(null, {success: true})")
+    assert page.get('visible("cgw_power")') is False

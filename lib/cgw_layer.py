@@ -13,6 +13,7 @@ kiln-controller.py calls two functions (marked "fork layer"):
     POST /api/cgw/restore       restore a backup (kiln idle, then restart)
     GET  /api/cgw/update        running version and update status
     POST /api/cgw/update        {"action": "check" | "install" | "rollback"}
+    POST /api/cgw/power         {"action": "retry" | "ignore"}, see cgw_current.py
   and starts the public status page child process when it is switched on.
 
 Backup, restore and update only answer requests from the local network
@@ -336,6 +337,7 @@ def install(app, oven, watcher, alert_manager, scheduler):
     import bottle
     import gevent
 
+    import cgw_current
     import publicstatus
     from updater import Updater, UpdateError
 
@@ -434,6 +436,17 @@ def install(app, oven, watcher, alert_manager, scheduler):
             return refuse(str(e))
         bottle.response.content_type = "application/json"
         return json.dumps({"success": True, "status": updater.status})
+
+    # like Run and Stop (/api), so not limited to the local network. json only:
+    # another site cannot send that without the browser asking first
+    @app.post("/api/cgw/power")
+    def api_power():
+        action = (bottle.request.json or {}).get("action")
+        if action not in ("retry", "ignore"):
+            return refuse("unknown action %r" % (action,))
+        if not cgw_current.answer(oven, action):
+            return refuse("nothing is waiting for an answer")
+        return {"success": True}
 
     if getattr(config, "public_status", False):
         gevent.spawn(run_public_status)
