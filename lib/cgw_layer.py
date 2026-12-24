@@ -36,6 +36,7 @@ import tarfile
 import tempfile
 import time
 
+import cgw_safety
 import config
 
 log = logging.getLogger(__name__)
@@ -76,6 +77,19 @@ def is_loopback(request):
     ip = _remote_ip(request)
     proxied = request.get_header("X-Forwarded-For") or request.get_header("Forwarded")
     return ip is not None and ip.is_loopback and not proxied
+
+
+def same_origin(request):
+    """False when a browser opens a websocket from another website's page.
+    Browsers do not stop that themselves, unlike for json posts, and always
+    send Origin. Scripts such as kiln-logger.py may leave it out. A proxy that
+    changes Host passes the original on in X-Forwarded-Host."""
+    origin = request.environ.get("HTTP_ORIGIN")
+    if not origin:
+        return True
+    site = origin.split("://", 1)[-1].lower()
+    hosts = (request.environ.get("HTTP_HOST"), request.environ.get("HTTP_X_FORWARDED_HOST"))
+    return site in [h.lower() for h in hosts if h]
 
 
 def local_request_error(request):
@@ -287,6 +301,7 @@ def restart_controller(oven):
     """outputs off, then start the controller again in place, the way
     upstream's config editor does"""
     log.warning("restarting the controller (fork layer)")
+    cgw_safety.planned_restart()
     try:
         oven.shutdown()
     finally:

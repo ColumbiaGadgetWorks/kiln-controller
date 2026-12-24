@@ -45,6 +45,10 @@ CAUSES = {
     "success": "the controller service was restarted",
 }
 POWER_CUT = "the Pi lost power or rebooted"
+PLANNED = "the controller restarted to use the saved settings"
+# set just before the controller restarts itself. os.execv keeps the
+# environment; a start by systemd after a crash or freeze never has it.
+PLANNED_ENV = "KILN_PLANNED_RESTART"
 
 
 def setting(name, default):
@@ -102,6 +106,12 @@ def _atomic_write_json(path, data):
     os.replace(tmp, path)
 
 
+def planned_restart():
+    """the controller is about to restart itself on purpose (a config save):
+    the restart loop guard must not take that for a crash"""
+    os.environ[PLANNED_ENV] = "1"
+
+
 def restart_cause(now=None):
     """why the controller restarted, from the file the unit's ExecStopPost
     leaves behind. the file is removed once read. a missing (or old) file
@@ -138,7 +148,12 @@ def resume_allowed(now=None):
 
     Only active under the systemd watchdog (WATCHDOG_USEC set, as with the
     unit in lib/init/), the only setup that restarts the controller by
-    itself; a manual run or the test suite is never refused."""
+    itself; a manual run or the test suite is never refused.
+
+    A restart the controller did on purpose is neither refused nor counted."""
+    if os.environ.pop(PLANNED_ENV, None):
+        log.warning("resuming the firing: %s" % PLANNED)
+        return True, PLANNED
     if not (watchdog_enabled() and os.environ.get("WATCHDOG_USEC")):
         return True, "not running under the systemd watchdog"
     now = time.time() if now is None else now
@@ -185,6 +200,26 @@ def refuse_resume(oven, d, cause):
         runtime_minutes=round(runtime / 60),
         reason=reason,
     )
+
+
+# ---------------------------------------------------------------------
+# restart file
+
+
+def save_state(oven):
+    """save the restart file on every pass of a firing. A write that fails
+    (full or worn SD card) only means that a restart would resume from an
+    older state, or not at all: alert, and keep firing. Other errors still end
+    the firing."""
+    try:
+        oven.save_automatic_restart_state()
+    except OSError as e:
+        log.error("could not save the restart state, the firing goes on: %s" % e)
+        oven._emit(
+            "restart_state_not_saved",
+            error=str(e),
+            profile=oven.profile.name if oven.profile else None,
+        )
 
 
 # ---------------------------------------------------------------------

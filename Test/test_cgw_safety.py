@@ -474,3 +474,35 @@ def test_pins_off_without_contactor():
     pins_off = _pins_off()
     cfg = types.SimpleNamespace(gpio_heat=types.SimpleNamespace(id=5), gpio_heat_invert=True)
     assert pins_off.commands(cfg) == [(5, "dh")]
+
+
+########################################################################
+# restarts on purpose
+
+
+@pytest.fixture
+def restarts(tmp_path, monkeypatch):
+    monkeypatch.setenv("WATCHDOG_USEC", "90000000")
+    monkeypatch.setenv(cgw_safety.PLANNED_ENV, "")  # put back after the test
+    monkeypatch.setattr(cgw_safety, "RESTARTS_FILE", str(tmp_path / "restarts.json"))
+    monkeypatch.setattr(cgw_safety, "LAST_EXIT_FILE", str(tmp_path / "last-exit"))
+
+
+def test_config_saves_do_not_trip_the_restart_loop_guard(restarts):
+    for now in (1000, 1060, 1120):
+        cgw_safety.planned_restart()
+        assert cgw_safety.resume_allowed(now) == (True, cgw_safety.PLANNED)
+
+
+def test_crashes_after_a_config_save_still_trip_the_guard(restarts):
+    cgw_safety.planned_restart()
+    assert cgw_safety.resume_allowed(1000)[0] is True
+    assert cgw_safety.resume_allowed(1060)[0] is True  # first crash
+    assert cgw_safety.resume_allowed(1120)[0] is False  # second
+
+
+def test_config_editor_marks_its_restart():
+    with open(os.path.join(HERE, "..", "kiln-controller.py"), encoding="utf-8") as f:
+        source = f.read()
+    restart = source[source.index("def _do_restart") : source.index("os.execv(")]
+    assert "cgw_safety.planned_restart()" in restart

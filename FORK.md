@@ -11,15 +11,17 @@ one of the few lines marked `fork layer` below.
 | Feature | Files |
 |---|---|
 | systemd watchdog: a hung control loop gets the service restarted and the firing resumes | `lib/cgw_safety.py`, `lib/sdnotify.py`, `lib/init/kiln-controller.service.d/cgw-fork.conf` |
-| restart loop guard: a second automatic resume within `restart_loop_minutes` stops the firing (`restart_not_resumed` alert) | `lib/cgw_safety.py` |
+| restart loop guard: a second automatic resume within `restart_loop_minutes` stops the firing (`restart_not_resumed` alert). Restarts after a config save don't count | `lib/cgw_safety.py` |
 | stops a firing or autotune whose kiln does not get warmer, on ramps and holds (`stall_minutes`, `stall_rise`) | `lib/cgw_safety.py` |
 | current sensor (optional): warns and waits when a firing is started and the kiln is not switched on | `lib/cgw_current.py`, `tools/test-current-sensor.py`, [docs/current-sensor.md](docs/current-sensor.md) |
+| a failed write of the restart file alerts (`restart_state_not_saved`) instead of ending the firing | `lib/cgw_safety.py` |
 | relay held off on every idle pass, and before a restart from the config editor | `lib/cgw_safety.py`, `kiln-controller.py` |
 | optional safety contactor in series with the SSR, closed only while the elements are in use | `lib/cgw_safety.py` (`gpio_contactor`) |
 | relay and contactor pins driven off after every stop of the service, also after a crash | `tools/pins-off.py`, the drop-in |
 | Pi hardware watchdog (a locked-up Pi reboots) | `tools/install-fork-service.sh` |
 | public read-only status page on its own port | `lib/publicstatus.py`, `public/status/`, `tools/status-server.py`, [docs/public-status.md](docs/public-status.md) |
 | Stop and Run confirmed by the controller: a Stop button on every tab (firings and autotune), Run asks first and is gray for 3 seconds after a firing, a warning when the page's readings are old, and how a firing ended | `public/assets/js/cgw-controls.js` |
+| the control page's websockets refuse connections from other websites' pages | `lib/cgw_layer.py` (`same_origin`) |
 | backup and restore (Config tab → Maintenance) | `lib/cgw_layer.py`, `public/assets/js/cgw-maintenance.js` |
 | software update from the web UI, keeping the kiln's `config.py`; restarts the controller once the kiln is idle | `lib/updater.py`, same panel |
 | refuses to start on an install whose old settings weren't migrated | `lib/cgw_layer.py` |
@@ -29,13 +31,15 @@ Lines in upstream's files (each marked `fork layer`):
 
 * `lib/oven.py`: `import cgw_safety`, the restart guard in
   `automatic_restart()`, `cgw_safety.heartbeat()` in `Oven.run()`,
-  `cgw_safety.idle_off()` in `Oven._run_once()`, `cgw_safety.check_stalled()`
+  `cgw_safety.idle_off()` and `cgw_safety.save_state()` in
+  `Oven._run_once()`, the alert `restart_state_not_saved` in `lib/alerts.py`, `cgw_safety.check_stalled()`
   in `Oven.reset_if_emergency()`, and
   `cgw_safety.make_output(Output)` in `RealOven.__init__()`.
 * `kiln-controller.py`: `import cgw_layer`, `cgw_layer.refuse_unmigrated()`,
-  `cgw_layer.install(...)` in `main()`, and `cgw_current.check_soon()` in
+  `cgw_layer.install(...)` in `main()`, `cgw_layer.same_origin()` in
+  `get_websocket_from_request()`, and `cgw_current.check_soon()` in
   `api_schedule()`.
-  Also `import cgw_current`, `resumed()` in `automatic_restart()`,
+* `lib/oven.py`: `import cgw_current`, `resumed()` in `automatic_restart()`,
   `idle_check()` and `hold()` in `_run_once()`, and `power_check` in
   `get_state()`.
 * `lib/tuner.py`: `StallWatch` in the heating phase, and
@@ -46,6 +50,8 @@ Lines in upstream's files (each marked `fork layer`):
   Stop and Run controls.
 * `public/assets/js/kiln-controller.js`: the calls to `cgwControls.status()`
   and `cgwControls.runButtons()`, and no "Run completed" message when that is loaded.
+* `kiln-controller.py`: `oven.shutdown()` and `cgw_safety.planned_restart()`
+  before the config editor's restart.
 * `config.py`: the block at the very end. Every setting in it has a default
   in the code, so a `config.py` without it still works.
 
@@ -189,7 +195,7 @@ sudo systemctl start kiln-controller
 | stuck relay | upstream's `relay_stuck_on` alert; alerts but doesn't stop (Adam's decision, 2026-12-11) |
 | current sensor (CT clamp) | the check at the start of a firing is kept in the layer (`ct_sensor`); no current, low current or a stuck relay during a firing, and measured energy, are not ported |
 | monotonic firing clock | dropped, upstream uses the wall clock (Adam's decision) |
-| web password, cross-site block | dropped (Adam's decision); the layer's backup, restore and update endpoints still check for same-origin requests from the local network |
+| web password, cross-site block | password dropped (Adam's decision); websockets refuse other sites, and the layer's backup, restore and update endpoints still check for same-origin requests from the local network |
 | ntfy and Pushover alerts | upstream's alerts with a JSON webhook; the migration moves an ntfy or webhook URL there; Pushover needs a webhook relay |
 | settings pages, setup wizard, pin map, schedule library, cost learning, C/F toggle, SSE API | upstream's UI and Config tab |
 | `install.sh` (zero-touch install) | upstream's `make install` and `start-on-boot`, then `tools/install-fork-service.sh` |

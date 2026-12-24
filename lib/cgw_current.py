@@ -23,6 +23,7 @@ import logging
 import math
 import time
 
+import cgw_safety
 import config
 
 log = logging.getLogger(__name__)
@@ -223,7 +224,7 @@ def hold(oven):
         oven.heat = 0
         oven.start_time = oven.get_start_time()  # the schedule waits too
     # keeps the restart file fresh, so a restart does not lose the firing
-    oven.save_automatic_restart_state()
+    cgw_safety.save_state(oven)
     oven.reset_if_emergency()
     oven.check_safety_detectors()
     time.sleep(oven.time_step)
