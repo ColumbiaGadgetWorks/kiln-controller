@@ -94,3 +94,48 @@ def test_install_with_a_kiln_config_end_to_end(tmp_path):
     assert (kiln / "config.py").read_text() == "a = 5\n\n\n\nb = 2\nc = 3\n"
     assert restarted == [1]
     assert "previous" in u.read_state()
+
+
+def updated_kiln(tmp_path):
+    """a kiln that has just been updated from v1 to v2, with one own setting"""
+    remote = tmp_path / "remote"
+    remote.mkdir()
+    git(remote, "init", "-q", "-b", "main")
+    os.makedirs(remote / "lib")
+    (remote / "lib" / "x.py").write_text("X = 1\n")
+    (remote / "kiln-controller.py").write_text("print('hi')\n")
+    (remote / "config.py").write_text("tc = 'K'\n\n\n\nb = 2\n\n\n\nkp = 1\n")
+    git(remote, "add", ".")
+    git(remote, "commit", "-q", "-m", "v1")
+    kiln = tmp_path / "kiln"
+    subprocess.run(["git", "clone", "-q", str(remote), str(kiln)], check=True)
+    (kiln / "config.py").write_text("tc = 'K'\n\n\n\nb = 2\n\n\n\nkp = 7\n")
+    (remote / "config.py").write_text("tc = 'K'\n\n\n\nb = 3\n\n\n\nkp = 1\n")
+    (remote / "lib" / "x.py").write_text("X = 2\n")
+    git(remote, "commit", "-q", "-am", "v2")
+    u = updater.Updater(repo_dir=str(kiln), state_file=str(tmp_path / "u.json"))
+    u.restart = lambda: None
+    u._install(str(remote), "main", force=False)
+    assert (kiln / "config.py").read_text() == "tc = 'K'\n\n\n\nb = 3\n\n\n\nkp = 7\n"
+    return kiln, u
+
+
+def test_roll_back_keeps_settings_changed_since_the_update(tmp_path):
+    kiln, u = updated_kiln(tmp_path)
+    # weeks later: another thermocouple and a new tune
+    (kiln / "config.py").write_text("tc = 'S'\n\n\n\nb = 3\n\n\n\nkp = 9\n")
+    u.rollback(wait=True)
+    assert (kiln / "lib" / "x.py").read_text() == "X = 1\n"
+    assert (kiln / "config.py").read_text() == "tc = 'S'\n\n\n\nb = 2\n\n\n\nkp = 9\n"
+    assert u.read_state()["previous"] is None
+
+
+def test_roll_back_that_cannot_merge_changes_nothing(tmp_path):
+    kiln, u = updated_kiln(tmp_path)
+    mine = "tc = 'S'\n\n\n\nb = 4\n\n\n\nkp = 9\n"  # b differs in both versions too
+    (kiln / "config.py").write_text(mine)
+    with pytest.raises(updater.UpdateError):
+        u.rollback(wait=True)
+    assert (kiln / "lib" / "x.py").read_text() == "X = 2\n"
+    assert (kiln / "config.py").read_text() == mine
+    assert u.read_state()["previous"]

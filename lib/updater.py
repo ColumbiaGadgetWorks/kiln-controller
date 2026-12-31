@@ -336,8 +336,8 @@ class Updater(object):
             )
         if p.returncode != 0:
             raise UpdateError(
-                "your config.py and the new version both changed the same lines; "
-                "update over SSH and merge config.py by hand"
+                "your config.py and the other version both changed the same lines; "
+                "switch versions over SSH and merge config.py by hand"
             )
         atomic_write_text(path, p.stdout)
         return True
@@ -428,13 +428,37 @@ class Updater(object):
         if branch == "HEAD":
             branch = "main"
         self.say("rolling back to %s" % prev["commit"][:7])
+        # settings changed since the update (a new thermocouple type, tuned PID
+        # values, pins) have to survive, so the kiln's current config.py is
+        # merged into the older version, the same way an update does it.
+        mine, base = self._read_config()
+        cur_branch = self.git("rev-parse", "--abbrev-ref", "HEAD", check=False)
+        cur_remote = self.git("remote", "get-url", "origin", check=False)
         if prev.get("remote"):
             self.git("remote", "set-url", "origin", prev["remote"], check=False)
-        self.git("reset", "--hard", "--quiet")
-        self.git("checkout", "--quiet", "-B", branch, prev["commit"])
-        # the config.py that was in use before the update
-        self._restore_config(prev.get("config"))
-        self._finish(before, cur)
+        try:
+            self.git("reset", "--hard", "--quiet")
+            self.git("checkout", "--quiet", "-B", branch, prev["commit"])
+            if mine is None:
+                self._restore_config(prev.get("config"))
+            elif self.merge_config(mine, base):
+                self.say("kept your config.py settings (merged with the older version)")
+            self._finish(before, cur)
+        except UpdateError as e:
+            self.say("roll back failed, staying on %s" % cur[:7])
+            self.git("reset", "--hard", "--quiet", check=False)
+            self.git(
+                "checkout",
+                "--quiet",
+                "-B",
+                cur_branch if cur_branch not in ("", "HEAD") else branch,
+                cur,
+                check=False,
+            )
+            self._restore_config(mine)
+            if cur_remote:
+                self.git("remote", "set-url", "origin", cur_remote, check=False)
+            raise UpdateError("%s. Nothing was changed." % e)
         atomic_write_json(
             self.state_file,
             {

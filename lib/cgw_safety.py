@@ -39,6 +39,7 @@ STORAGE_DIR = os.path.join(BASE_DIR, "storage")
 LAST_EXIT_FILE = os.path.join(STORAGE_DIR, "last-exit")
 # epoch seconds of recent automatic resumes
 RESTARTS_FILE = os.path.join(STORAGE_DIR, "restarts.json")
+NO_HISTORY = "the restart history could not be saved"
 
 CAUSES = {
     "watchdog": "the controller froze and was restarted by its watchdog",
@@ -64,6 +65,27 @@ def watchdog_enabled():
 
 _notify = {"ready": False}
 
+# autotune drives the elements from its own thread. While it runs, a pass of
+# the oven loop alone does not prove that somebody can switch the relay off.
+TUNER_STALL_SECONDS = 60
+_tuner = {"beat": None}
+
+
+def tuner_beat():
+    """called by the tuner on every pass while it controls the relay"""
+    _tuner["beat"] = time.monotonic()
+
+
+def tuner_done():
+    """the tuner has switched the relay off and let go of the oven"""
+    _tuner["beat"] = None
+
+
+def tuner_hung():
+    beat = _tuner["beat"]
+    limit = TUNER_STALL_SECONDS + float(getattr(config, "sensor_time_wait", 2))
+    return beat is not None and time.monotonic() - beat > limit
+
 
 def heartbeat():
     """called by the oven thread on every loop pass. never raises."""
@@ -72,6 +94,9 @@ def heartbeat():
             _notify["ready"] = True
             sdnotify.ready()
             _start_keepalive()
+        if tuner_hung():
+            log.error("autotune is hung; no watchdog heartbeat, so systemd restarts the controller")
+            return
         if watchdog_enabled():
             sdnotify.watchdog()
     except Exception as e:
@@ -168,7 +193,10 @@ def resume_allowed(now=None):
     try:
         _atomic_write_json(RESTARTS_FILE, (restarts + [now])[-10:])
     except OSError as e:
+        # without the history a crash loop would look like a first restart
+        # every time, so do not resume
         log.error("could not save restart history: %s" % e)
+        return False, "%s; %s" % (cause, NO_HISTORY)
     allow = not recent
     if allow:
         log.warning("resuming the firing: %s" % cause)
@@ -179,10 +207,13 @@ def refuse_resume(oven, d, cause):
     """stop instead of resuming: return to idle, write the idle state so a
     later tick does not retry, and alert."""
     minutes = setting("restart_loop_minutes", 5)
+    if cause.endswith(NO_HISTORY):
+        what = "the controller restarted (%s)" % cause
+    else:
+        what = "the controller restarted twice within %s minutes (%s)" % (minutes, cause)
     reason = (
-        "the controller restarted twice within %s minutes (%s); the firing was stopped "
-        "instead of resumed. Check the kiln and the controller before starting again."
-        % (minutes, cause)
+        "%s; the firing was stopped instead of resumed. "
+        "Check the kiln and the controller before starting again." % what
     )
     log.error("automatic restart refused: %s" % reason)
     try:
@@ -193,6 +224,9 @@ def refuse_resume(oven, d, cause):
         oven.reset()
         oven.save_automatic_restart_state()
     except Exception as e:
+        # the file may still say RUNNING: block the once-a-second retry, or
+        # the firing would resume when restart_loop_minutes have passed
+        oven.restart_file_stale = True
         log.error("could not clear the restart state: %s" % e)
     oven._emit(
         "restart_not_resumed",
