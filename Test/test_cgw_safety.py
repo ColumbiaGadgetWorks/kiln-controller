@@ -506,3 +506,38 @@ def test_config_editor_marks_its_restart():
         source = f.read()
     restart = source[source.index("def _do_restart") : source.index("os.execv(")]
     assert "cgw_safety.planned_restart()" in restart
+
+
+def test_no_resume_when_the_restart_history_cannot_be_saved(monkeypatch, tmp_path):
+    monkeypatch.setenv("WATCHDOG_USEC", "90000000")
+    monkeypatch.setattr(config, "watchdog_enabled", True, raising=False)
+    monkeypatch.setattr(cgw_safety, "RESTARTS_FILE", str(tmp_path / "missing" / "r.json"))
+    monkeypatch.setattr(cgw_safety, "restart_cause", lambda now: "power cut")
+
+    def fail(*a):
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr(cgw_safety, "_atomic_write_json", fail)
+    allow, cause = cgw_safety.resume_allowed(now=10000)
+    assert allow is False
+    assert "could not be saved" in cause
+
+
+def test_a_hung_autotune_stops_the_watchdog_heartbeat(monkeypatch):
+    sent = []
+    clock = [100.0]
+    monkeypatch.setattr(cgw_safety.sdnotify, "watchdog", lambda: sent.append(1))
+    monkeypatch.setattr(cgw_safety.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(cgw_safety, "watchdog_enabled", lambda: True)
+    monkeypatch.setitem(cgw_safety._notify, "ready", True)
+    monkeypatch.setitem(cgw_safety._tuner, "beat", None)
+    cgw_safety.tuner_beat()
+    clock[0] += 5
+    cgw_safety.heartbeat()
+    assert len(sent) == 1
+    clock[0] += 120
+    cgw_safety.heartbeat()
+    assert len(sent) == 1
+    cgw_safety.tuner_done()
+    cgw_safety.heartbeat()
+    assert len(sent) == 2

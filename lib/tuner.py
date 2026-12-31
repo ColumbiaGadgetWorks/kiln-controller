@@ -6,6 +6,7 @@ import logging
 
 import config
 import cgw_current  # fork layer: is the kiln switched on
+import cgw_safety  # fork layer: the watchdog also covers this thread
 from cgw_safety import StallWatch  # fork layer: elements on, kiln not heating
 from temp import to_display, to_c, delta_to_c
 
@@ -225,6 +226,7 @@ class Tuner:
                     self.oven.output.cool(0)
             except Exception:
                 pass
+            cgw_safety.tuner_done()
             # return the oven to idle, but only if it is still ours. if
             # Stop or a new run already changed the state, leave it be
             if self.oven.state == "TUNING":
@@ -252,6 +254,7 @@ class Tuner:
         )
 
         while True:
+            cgw_safety.tuner_beat()
             if self._aborted("heating"):
                 return
 
@@ -307,6 +310,7 @@ class Tuner:
         )
 
         while True:
+            cgw_safety.tuner_beat()
             if self._aborted("cooling"):
                 return
 

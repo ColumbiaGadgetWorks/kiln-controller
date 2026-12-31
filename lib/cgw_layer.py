@@ -48,7 +48,8 @@ EXIT_NOT_MIGRATED = 78  # EX_CONFIG
 BACKUP_TYPE = "kiln-controller-backup"
 BACKUP_VERSION = 2
 MAX_BACKUP_BYTES = 64 * 1024 * 1024
-PROFILE_MEMBER_RE = re.compile(r"^storage/profiles/[A-Za-z0-9._-]+\.json$")
+# any plain file name: a hand-copied "Cone 6.json" is in the backup too
+PROFILE_MEMBER_RE = re.compile(r"^storage/profiles/[^/\\\x00-\x1f]+\.json\Z")
 
 
 def refuse_unmigrated(settings_file=OLD_SETTINGS_FILE, exit=sys.exit):

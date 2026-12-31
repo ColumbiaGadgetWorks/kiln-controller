@@ -84,7 +84,7 @@
     }
     checkBtn.addEventListener("click", action("check"));
     installBtn.addEventListener("click", action("install", "Install the update and restart the controller? The kiln must be idle."));
-    rollbackBtn.addEventListener("click", action("rollback", "Go back to the version that ran before the last update, and restart?"));
+    rollbackBtn.addEventListener("click", action("rollback", "Go back to the version that ran before the last update, and restart? Your settings in config.py are kept."));
 
     var panel = el("div", { class: "panel panel-default mt-3", id: "cgw_maintenance" }, [
       el("div", { class: "panel-heading" }, [el("strong", { text: "Maintenance" })]),
